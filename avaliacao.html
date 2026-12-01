@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Avalie a UP TECH</title>
+<meta name="description" content="Conte como foi seu atendimento na UP TECH Soluções Tecnológicas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Instrument+Sans:wght@400;500;600&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{
+  --bg:#0A0B10; --surface:#14161F; --ink:#EEF1F8; --muted:#9AA2B8; --line:#252B3B;
+  --brand:#2E6BFF; --neon:#3B76FF; --neon-soft:#86B4FF; --star:#FFC233; --ok:#4FD18B;
+  --ig1:#F58529; --ig2:#DD2A7B; --ig3:#8134AF;
+  --display:"Oswald","Arial Narrow",sans-serif; --body:"Instrument Sans","Segoe UI",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:radial-gradient(ellipse 80% 45% at 50% 0%,rgba(46,107,255,.18),transparent 70%),var(--bg);color:var(--ink);font-family:var(--body);line-height:1.55;min-height:100vh}
+.wrap{max-width:560px;margin:0 auto;padding:22px max(16px,env(safe-area-inset-right)) 48px max(16px,env(safe-area-inset-left))}
+.head{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.head img{width:44px;height:44px;object-fit:contain}
+.head b{display:block;font:500 1.25rem var(--display);letter-spacing:.14em;line-height:1}
+.head small{font-size:.72rem;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px}
+h1{font:600 1.7rem/1.15 var(--display);margin:0 0 6px;text-wrap:balance}
+.lead{color:var(--muted);margin:0 0 6px}
+.q{margin-top:24px}
+.q-label{display:flex;gap:10px;align-items:baseline;font-weight:600;margin-bottom:10px}
+.q-label span{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--brand);color:#fff;font-size:.8rem;flex:none}
+.stars{display:flex;gap:6px}
+.stars button{background:none;border:0;padding:2px;cursor:pointer;color:#3A4156;font-size:2.6rem;line-height:1;transition:transform .12s,color .12s}
+.stars button.on{color:var(--star)}
+.stars button:hover{transform:scale(1.12)}
+.star-txt{color:var(--muted);font-size:.92rem;min-height:1.4em;margin-top:4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:#0F1119;color:var(--ink);border-radius:999px;padding:.5rem .9rem;font:500 .95rem var(--body);cursor:pointer}
+.chip.on{background:rgba(46,107,255,.2);border-color:var(--neon);color:#fff}
+.chip.on::before{content:"✓ ";color:var(--neon-soft)}
+textarea,input{width:100%;font:inherit;color:var(--ink);background:#0F1119;border:1px solid var(--line);border-radius:12px;padding:.75rem .9rem}
+textarea{min-height:96px;resize:vertical}
+.btn{display:flex;width:100%;align-items:center;justify-content:center;gap:.5rem;border:0;border-radius:12px;padding:.95rem 1rem;font:600 1.05rem var(--body);cursor:pointer;text-decoration:none}
+.btn-primary{background:var(--brand);color:#fff;margin-top:24px}
+.btn-primary:disabled{opacity:.5;cursor:not-allowed}
+.btn-ig{background:linear-gradient(90deg,var(--ig1),var(--ig2),var(--ig3));color:#fff;margin-top:18px}
+.err{color:#FF8A8A;font-size:.92rem;margin-top:10px}
+button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--neon-soft);outline-offset:2px}
+.done{text-align:center}
+.done .big{font-size:3rem;line-height:1}
+.ig-card{margin-top:22px;border:1px solid var(--line);border-radius:16px;padding:18px;background:#0F1119}
+.ig-handle{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600;font-size:1.1rem}
+.ig-ico{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(45deg,var(--ig1),var(--ig2),var(--ig3))}
+.foot{color:var(--muted);font-size:.8rem;text-align:center;margin-top:20px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <img src="data:image/webp;base64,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" alt="">
+    <div><b>UP TECH</b><small>Soluções Tecnológicas</small></div>
+  </div>
+
+  <div class="card" id="formCard">
+    <h1 id="titulo">Como foi seu atendimento?</h1>
+    <p class="lead" id="sub">Leva menos de 1 minuto. Sua opinião nos ajuda a melhorar e ajuda outras pessoas a escolher a UP TECH.</p>
+
+    <div class="q">
+      <div class="q-label"><span>1</span>Que nota você dá para a UP TECH?</div>
+      <div class="stars" id="stars" role="radiogroup" aria-label="Nota de 1 a 5"></div>
+      <div class="star-txt" id="starTxt">Toque nas estrelas</div>
+    </div>
+
+    <div class="q">
+      <div class="q-label"><span>2</span>O que você mais gostou? <small style="color:var(--muted);font-weight:400">(pode marcar vários)</small></div>
+      <div class="chips" id="destaques"></div>
+    </div>
+
+    <div class="q">
+      <div class="q-label"><span>3</span>Você indicaria a UP TECH para um amigo?</div>
+      <div class="chips" id="recomenda"></div>
+    </div>
+
+    <div class="q">
+      <div class="q-label">Quer deixar um comentário? <small style="color:var(--muted);font-weight:400">(opcional)</small></div>
+      <textarea id="comentario" maxlength="600" placeholder="Conte como foi sua experiência"></textarea>
+    </div>
+
+    <div class="q" id="nomeBox" hidden>
+      <div class="q-label">Seu nome</div>
+      <input id="nome" maxlength="80" placeholder="Como podemos te chamar?">
+    </div>
+
+    <button class="btn btn-primary" id="enviar" disabled>Enviar avaliação</button>
+    <div class="err" id="err" hidden></div>
+  </div>
+
+  <div class="card done" id="doneCard" hidden>
+    <div class="big">💙</div>
+    <h1 id="doneTitle" style="margin-top:10px">Obrigado pela sua avaliação!</h1>
+    <p class="lead" id="doneTxt">Sua opinião foi enviada para a equipe da UP TECH.</p>
+    <div class="ig-card">
+      <p style="margin:0 0 12px;color:var(--muted)">Siga a gente no Instagram para ver novidades, promoções e dicas de tecnologia:</p>
+      <div class="ig-handle">
+        <span class="ig-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="#fff"/></svg></span>
+        @uptechcco_oficial
+      </div>
+      <a class="btn btn-ig" href="https://www.instagram.com/uptechcco_oficial/" target="_blank" rel="noopener">Seguir no Instagram</a>
+    </div>
+  </div>
+
+  <p class="foot">UP TECH Soluções Tecnológicas · Chapecó/SC</p>
+</div>
+
+<script>
+const SUPABASE_URL = "https://wcchaejzblaerhndkkym.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_uk8FFRvd9A-8jZ_Pf80lfg_z8372CXq";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const p = new URLSearchParams(location.search);
+const origem = ['os','venda'].includes(p.get('t')) ? p.get('t') : 'avulso';
+const refId = p.get('id') || null;
+const nomeParam = (p.get('n')||'').trim();
+
+const DESTAQUES = ['Atendimento','Rapidez','Preço justo','Qualidade do serviço','Explicação clara','Confiança'];
+const RECOMENDA = [['sim','Sim, com certeza'],['talvez','Talvez'],['nao','Não']];
+const STAR_TXT = ['','Ruim','Regular','Bom','Muito bom','Excelente!'];
+
+let nota = 0, recomenda = null; const sel = new Set();
+const primeiro = nomeParam.split(' ')[0];
+if(primeiro){ document.getElementById('titulo').textContent = primeiro + ', como foi seu atendimento?'; }
+else { document.getElementById('nomeBox').hidden = false; }
+
+const starsEl = document.getElementById('stars');
+for(let i=1;i<=5;i++){
+  const b=document.createElement('button'); b.type='button'; b.textContent='★';
+  b.setAttribute('role','radio'); b.setAttribute('aria-label', i+' estrela'+(i>1?'s':''));
+  b.addEventListener('click',()=>{ nota=i; paint(); });
+  starsEl.appendChild(b);
+}
+function paint(){
+  [...starsEl.children].forEach((b,i)=>{ b.classList.toggle('on', i<nota); b.setAttribute('aria-checked', String(i+1===nota)); });
+  document.getElementById('starTxt').textContent = nota ? STAR_TXT[nota] : 'Toque nas estrelas';
+  document.getElementById('enviar').disabled = !nota;
+}
+const dEl=document.getElementById('destaques');
+DESTAQUES.forEach(t=>{ const c=document.createElement('button'); c.type='button'; c.className='chip'; c.textContent=t;
+  c.addEventListener('click',()=>{ sel.has(t)?sel.delete(t):sel.add(t); c.classList.toggle('on'); }); dEl.appendChild(c); });
+const rEl=document.getElementById('recomenda');
+RECOMENDA.forEach(([v,t])=>{ const c=document.createElement('button'); c.type='button'; c.className='chip'; c.textContent=t;
+  c.addEventListener('click',()=>{ recomenda=v; [...rEl.children].forEach(x=>x.classList.remove('on')); c.classList.add('on'); }); rEl.appendChild(c); });
+
+function showDone(jaAvaliou){
+  document.getElementById('formCard').hidden = true;
+  const d=document.getElementById('doneCard'); d.hidden=false;
+  if(jaAvaliou){ document.getElementById('doneTitle').textContent='Você já avaliou este atendimento'; document.getElementById('doneTxt').textContent='Muito obrigado! Sua avaliação já está com a gente.'; }
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+document.getElementById('enviar').addEventListener('click', async ()=>{
+  const btn=document.getElementById('enviar'), err=document.getElementById('err');
+  err.hidden=true; btn.disabled=true; btn.textContent='Enviando...';
+  const cliente = nomeParam || document.getElementById('nome').value.trim() || null;
+  const { error } = await sb.from('avaliacoes').insert({
+    origem, ref_id: refId, cliente, nota, destaques:[...sel], recomenda,
+    comentario: document.getElementById('comentario').value.trim() || null
+  });
+  if(!error){ showDone(false); return; }
+  if(error.code==='23505'){ showDone(true); return; }
+  err.textContent='Não foi possível enviar agora. Verifique sua internet e tente de novo.'; err.hidden=false;
+  btn.disabled=false; btn.textContent='Enviar avaliação';
+});
+</script>
+</body>
+</html>

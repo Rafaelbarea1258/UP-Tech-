@@ -324,6 +324,7 @@ tbody tr:hover{background:#f9fafb;}
         <div class="label">Gestão</div>
         <div class="navitem" data-view="financeiro"><span class="ico">&#128176;</span> Financeiro</div>
         <div class="navitem" data-view="relatorios"><span class="ico">&#128202;</span> Relatórios</div>
+        <div class="navitem" data-view="avaliacoes"><span class="ico">&#11088;</span> Avaliações</div>
         <div class="navitem" data-view="usuarios"><span class="ico">&#9881;</span> Usuários</div>
       </div>
       <div class="sidebar-footer">
@@ -550,6 +551,90 @@ function wireCalculadoraPreco(prefix, targetInputId){
   calc();
 }
 
+/* ---------------- Pesquisa de satisfação (avaliação do cliente) ---------------- */
+function linkAvaliacaoUrl(tipo, id, nome){
+  const url = new URL('avaliacao.html', window.location.href);
+  if(tipo) url.searchParams.set('t', tipo);
+  if(id) url.searchParams.set('id', id);
+  if(nome) url.searchParams.set('n', String(nome).trim().split(/\s+/)[0]);
+  return url.toString();
+}
+function pedirAvaliacao({tipo, id, nome, telefone}){
+  const url = linkAvaliacaoUrl(tipo, id, nome);
+  const primeiro = (nome||'').trim().split(/\s+/)[0];
+  const msg = `Olá${primeiro?' '+primeiro:''}! Aqui é da UP TECH. Obrigado pela confiança no nosso serviço! 💙\n\nPode avaliar seu atendimento? Leva menos de 1 minuto:\n${url}`;
+  const wa = waLink(telefone);
+  openModal(`
+    <div class="modal-header"><h3>Pedir avaliação</h3><button class="close-x" onclick="closeModal()">&times;</button></div>
+    <div class="modal-body">
+      <div class="field"><label>Mensagem que será enviada</label><textarea id="avMsg" rows="6">${escapeHtml(msg)}</textarea></div>
+      <div class="hint">${wa ? 'O WhatsApp abre já com o número do cliente.' : 'Cliente sem telefone cadastrado: o WhatsApp abre para você escolher o contato.'} No final da pesquisa aparece o Instagram @uptechcco_oficial para ele seguir.</div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" id="avCopiar">Copiar mensagem</button>
+      <button class="btn btn-primary" id="avWa" style="background:#25d366;border-color:#25d366;">Enviar no WhatsApp</button>
+    </div>`);
+  document.getElementById('avCopiar').addEventListener('click', ()=>{
+    navigator.clipboard.writeText(document.getElementById('avMsg').value).then(()=>toast('Mensagem copiada!','ok')).catch(()=>toast('Selecione o texto e copie manualmente'));
+  });
+  document.getElementById('avWa').addEventListener('click', ()=>{
+    const texto = encodeURIComponent(document.getElementById('avMsg').value);
+    window.open((wa || 'https://wa.me/') + '?text=' + texto, '_blank');
+    closeModal();
+  });
+}
+async function renderAvaliacoes(){
+  const { data, error } = await sb.from('avaliacoes').select('*').order('id', {ascending:false});
+  if(error) throw error;
+  const lista = data || [];
+  const media = lista.length ? lista.reduce((a,r)=>a+r.nota,0)/lista.length : 0;
+  const recomendam = lista.filter(r=>r.recomenda==='sim').length;
+  const estrelas = n => '<span style="color:#f5a623;letter-spacing:1px;">' + '★'.repeat(n) + '</span><span style="color:#d0d5dd;letter-spacing:1px;">' + '★'.repeat(5-n) + '</span>';
+  const origemTxt = {os:'OS', venda:'Venda', avulso:'Link avulso'};
+  const recTxt = {sim:'Sim', talvez:'Talvez', nao:'Não'};
+  document.getElementById('content').innerHTML = `
+    <div class="section-head">
+      <div style="color:var(--muted);font-size:13px;">Envie a pesquisa pelo botão <b>⭐ Pedir avaliação</b> dentro de uma OS, ou gere um link avulso.</div>
+      <button class="btn btn-primary btn-sm" id="avNovoLink">+ Link de avaliação</button>
+    </div>
+    <div class="row-flex" style="margin-bottom:16px;gap:12px;flex-wrap:wrap;">
+      <div class="card" style="flex:1;min-width:160px;"><div style="color:var(--muted);font-size:12px;">Nota média</div><div style="font-size:26px;font-weight:800;">${lista.length?media.toFixed(1).replace('.',','):'–'}</div>${lista.length?estrelas(Math.round(media)):''}</div>
+      <div class="card" style="flex:1;min-width:160px;"><div style="color:var(--muted);font-size:12px;">Avaliações recebidas</div><div style="font-size:26px;font-weight:800;">${lista.length}</div></div>
+      <div class="card" style="flex:1;min-width:160px;"><div style="color:var(--muted);font-size:12px;">Indicariam a UP TECH</div><div style="font-size:26px;font-weight:800;">${lista.length?Math.round(recomendam/lista.length*100)+'%':'–'}</div></div>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Data</th><th>Cliente</th><th>Nota</th><th>Destaques</th><th>Indicaria</th><th>Comentário</th><th>Origem</th><th>No site</th></tr></thead><tbody>
+    ${lista.length ? lista.map(r=>`<tr>
+      <td style="white-space:nowrap;">${new Date(r.created_at).toLocaleDateString('pt-BR')}</td>
+      <td><strong>${escapeHtml(r.cliente||'—')}</strong></td>
+      <td style="white-space:nowrap;">${estrelas(r.nota)}</td>
+      <td style="font-size:12px;">${escapeHtml((r.destaques||[]).join(', ')||'—')}</td>
+      <td>${escapeHtml(recTxt[r.recomenda]||'—')}</td>
+      <td style="max-width:260px;font-size:12.5px;">${escapeHtml(r.comentario||'—')}</td>
+      <td style="font-size:12px;">${escapeHtml(origemTxt[r.origem]||r.origem)}${r.ref_id?' #'+escapeHtml(String(r.ref_id).slice(0,8)):''}</td>
+      <td><label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;" title="${r.nota>=4?'Aparece no site quando marcado':'Só notas 4 e 5 aparecem no site'}"><input type="checkbox" data-pub="${r.id}" ${r.publicar?'checked':''} ${r.nota<4?'disabled':''}> ${r.nota<4?'Não':'Mostrar'}</label></td>
+    </tr>`).join('') : '<tr class="empty-row"><td colspan="8" style="text-align:center;color:var(--muted);padding:24px 0;">Nenhuma avaliação ainda. Envie o link para seus clientes!</td></tr>'}
+    </tbody></table></div>
+    <div class="hint" style="margin-top:10px;">No site aparecem só as avaliações com nota 4 ou 5 marcadas como "Mostrar", com o primeiro nome do cliente.</div>`;
+  document.querySelectorAll('[data-pub]').forEach(cb=>cb.addEventListener('change', async ()=>{
+    const { error } = await sb.from('avaliacoes').update({publicar: cb.checked}).eq('id', cb.dataset.pub);
+    if(error){ toast('Erro ao salvar','err'); cb.checked=!cb.checked; } else toast(cb.checked?'Vai aparecer no site':'Escondida do site','ok');
+  }));
+  document.getElementById('avNovoLink').addEventListener('click', ()=>{
+    openModal(`
+      <div class="modal-header"><h3>Link de avaliação</h3><button class="close-x" onclick="closeModal()">&times;</button></div>
+      <div class="modal-body">
+        <div class="field"><label>Nome do cliente (opcional)</label><input id="avNome" placeholder="Ex.: João"></div>
+        <div class="field"><label>WhatsApp do cliente (opcional)</label><input id="avTel" placeholder="(49) 99999-9999"></div>
+        <div class="hint">Sem nome, o próprio cliente digita o nome dele na pesquisa.</div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" id="avGerar">Continuar</button></div>`);
+    document.getElementById('avGerar').addEventListener('click', ()=>{
+      const nome=document.getElementById('avNome').value.trim(), tel=document.getElementById('avTel').value.trim();
+      closeModal(); pedirAvaliacao({tipo:null, id:null, nome, telefone:tel});
+    });
+  });
+}
+
 /* ---------------- Link público do orçamento para o cliente ---------------- */
 function linkOrcamentoUrl(tipo, id){
   const url = new URL('orcamento-cliente.html', window.location.href);
@@ -690,6 +775,7 @@ const VIEW_META = {
   clientes: {title:'Clientes', sub:'Cadastro e histórico de clientes'},
   financeiro: {title:'Financeiro', sub:'Caixa, contas a pagar e a receber'},
   relatorios: {title:'Relatórios', sub:'Desempenho da loja'},
+  avaliacoes: {title:'Avaliações', sub:'Pesquisa de satisfação dos clientes'},
   usuarios: {title:'Usuários', sub:'Equipe com acesso ao sistema'},
 };
 
@@ -1873,6 +1959,7 @@ async function navigate(view, force=false){
       case 'clientes': await renderClientes(); break;
       case 'financeiro': await renderFinanceiro(); break;
       case 'relatorios': await renderRelatorios(); break;
+      case 'avaliacoes': await renderAvaliacoes(); break;
       case 'usuarios': await renderUsuarios(); break;
     }
   }catch(err){
@@ -3425,6 +3512,7 @@ async function openOsDetail(osId){
     <div class="modal-footer" style="flex-wrap:wrap;">
       <button class="btn btn-danger" id="osCancelarBtn">Cancelar OS</button>
       <button class="btn btn-secondary" id="osLinkBtn">Copiar link para o cliente</button>
+      <button class="btn btn-secondary" id="osAvaliarBtn">&#11088; Pedir avaliação</button>
       <button class="btn btn-secondary" id="osComandaBtn">&#128424;&#65039; Imprimir comanda</button>
       <button class="btn btn-secondary" id="osComandaImgBtn">&#128247; Baixar imagem (celular)</button>
       <button class="btn btn-secondary" onclick="closeModal()">Fechar</button>
@@ -3434,6 +3522,7 @@ async function openOsDetail(osId){
 
   wireCalculadoraPreco('osDet', 'osOrcamentoEdit');
   document.getElementById('osLinkBtn').addEventListener('click', ()=> copiarLinkOrcamento('os', osId));
+  document.getElementById('osAvaliarBtn').addEventListener('click', ()=> pedirAvaliacao({tipo:'os', id:osId, nome:cliente&&cliente.nome, telefone:cliente&&cliente.telefone}));
   document.getElementById('osComandaBtn').addEventListener('click', ()=> imprimirComandaOS(cliente, o));
   document.getElementById('osComandaImgBtn').addEventListener('click', ()=> baixarComandaImagemOS(cliente, o));
 
