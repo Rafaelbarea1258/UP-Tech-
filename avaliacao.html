@@ -63,6 +63,12 @@ button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{
 .opt .tx{color:var(--c)}
 .q-label b{font-weight:700}
 .prog{margin-top:18px;color:var(--muted);font-size:.9rem;text-align:center}
+.ig-hero{text-align:center;padding:26px 18px 22px;margin-top:26px;border:2px solid transparent;background:linear-gradient(#0F1119,#0F1119) padding-box,linear-gradient(90deg,var(--ig1),var(--ig2),var(--ig3)) border-box;box-shadow:0 0 36px rgba(221,42,123,.28)}
+.ig-hero .ig-big{width:62px;height:62px;border-radius:18px;margin:0 auto}
+.ig-hero h2{font:500 1.7rem/1.15 var(--display);letter-spacing:.01em;margin:16px 0 8px}
+.ig-hero .ig-sub{margin:0 0 12px;color:var(--muted)}
+.ig-hero .ig-name{font-weight:700;font-size:1.2rem}
+.btn-ig-big{font-size:1.2rem;padding:1.1rem 1rem;margin-top:16px;box-shadow:0 8px 24px rgba(221,42,123,.35)}
 </style>
 </head>
 <body>
@@ -86,17 +92,15 @@ button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{
     <div class="big">💙</div>
     <h1 id="doneTitle" style="margin-top:10px">Obrigado pela sua avaliação!</h1>
     <p class="lead" id="doneTxt">Sua opinião foi enviada para a equipe da UP TECH.</p>
-    <div class="ig-card">
-      <p style="margin:0 0 12px;color:var(--muted)">Siga a gente no Instagram para ver novidades, promoções e dicas de tecnologia:</p>
-      <div class="ig-handle">
-        <span class="ig-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="#fff"/></svg></span>
-        @uptechcco_oficial
-      </div>
-      <a class="btn btn-ig" href="https://www.instagram.com/uptechcco_oficial/" target="_blank" rel="noopener">Seguir no Instagram</a>
-    </div>
-  </div>
-
-  <p class="foot">UP TECH Soluções Tecnológicas · Chapecó/SC</p>
+    <div class="ig-card ig-hero">
+<span class="ig-ico ig-big"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="#fff"/></svg></span>
+<h2>Agora nos siga no nosso Instagram!</h2>
+<p class="ig-sub">Novidades, promoções e dicas de tecnologia. É rapidinho!</p>
+<div class="ig-name">@uptechcco_oficial</div>
+<a class="btn btn-ig btn-ig-big" href="https://www.instagram.com/uptechcco_oficial/" target="_blank" rel="noopener">Seguir no Instagram</a>
+</div>
+</div>
+<p class="foot">UP TECH Soluções Tecnológicas · Chapecó/SC</p>
 </div>
 
 <script>
