@@ -3620,7 +3620,7 @@ async function renderEstoque(){
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Código</th><th>Produto</th><th>Categoria</th><th>Marca/Modelo</th><th>Custo</th>${state.user.cargo==='admin'?'<th>Preço venda</th>':''}<th>Estoque</th><th>Última entrada</th><th></th></tr></thead>
+        <thead><tr><th>Código</th><th>Produto</th><th>Categoria</th><th>Marca/Modelo</th><th>Fornecedor</th><th>Custo</th>${state.user.cargo==='admin'?'<th>Preço venda</th>':''}<th>Estoque</th><th>Última entrada</th><th></th></tr></thead>
         <tbody id="estBody"></tbody>
       </table>
     </div>
@@ -3630,7 +3630,7 @@ async function renderEstoque(){
     const cat = document.getElementById('estCategoria').value;
     let list = produtos.filter(p => p.ativo).sort((a,b)=>(a.codigo||0)-(b.codigo||0));
     if(cat) list = list.filter(p=>p.categoria===cat);
-    if(q) list = list.filter(p => [p.nome,p.marca,p.modelo,p.codigo_barras,p.codigo_barras_interno].filter(Boolean).some(f=>norm(f).includes(q)));
+    if(q) list = list.filter(p => [p.nome,p.marca,p.modelo,p.fornecedor,p.codigo_barras,p.codigo_barras_interno].filter(Boolean).some(f=>norm(f).includes(q)));
     const body = document.getElementById('estBody');
     body.innerHTML = list.length ? list.map(p=>{
       const ult = ultimaEntradaPorProduto[p.id];
@@ -3640,6 +3640,7 @@ async function renderEstoque(){
         <td><strong>${escapeHtml(p.nome)}</strong>${p.imei?`<div style="font-size:11px;color:var(--muted)">IMEI: ${escapeHtml(p.imei)}</div>`:''}</td>
         <td style="text-transform:capitalize">${escapeHtml(p.categoria)}</td>
         <td>${escapeHtml(p.marca||'-')} ${escapeHtml(p.modelo||'')}</td>
+        <td>${escapeHtml(p.fornecedor||'-')}</td>
         <td>${fmtMoney(p.custo)}</td>
         ${state.user.cargo==='admin'?`<td>${fmtMoney(p.preco_venda)}</td>`:''}
         <td class="${p.estoque_atual<=p.estoque_minimo?'low-stock':''}">${p.estoque_atual} ${p.estoque_atual<=p.estoque_minimo?'&#9888;':''}</td>
@@ -3650,7 +3651,7 @@ async function renderEstoque(){
           <button class="btn btn-ghost btn-sm" data-del="${p.id}" style="color:var(--critical)">Excluir</button>
         </td>
       </tr>`;
-    }).join('') : `<tr class="empty-row"><td colspan="${state.user.cargo==='admin'?9:8}">Nenhum produto encontrado.</td></tr>`;
+    }).join('') : `<tr class="empty-row"><td colspan="${state.user.cargo==='admin'?10:9}">Nenhum produto encontrado.</td></tr>`;
     body.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click', ()=> openProdutoForm(produtos.find(p=>p.id===b.dataset.edit))));
     body.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click', async ()=>{
       if(!confirm('Remover este produto do estoque ativo?')) return;
@@ -4257,11 +4258,11 @@ function openProdutoForm(produto){
         <div class="field"><label>Categoria</label>
           <select id="pCategoria">${CATEGORIAS.map(c=>`<option value="${c.key}" ${produto?.categoria===c.key?'selected':''}>${c.label}</option>`).join('')}</select>
         </div>
-        <div class="field"><label>Fornecedor</label><input id="pFornecedor" value="${escapeHtml(produto?.fornecedor||'')}"></div>
+        <div class="field"><label>Fornecedor</label><select id="pFornecedor"><option value="">Selecione o fornecedor</option>${produto?.fornecedor?`<option value="${escapeHtml(produto.fornecedor)}" selected>${escapeHtml(produto.fornecedor)}</option>`:''}</select></div>
       </div>
       <div class="row-flex">
-        <div class="field"><label>Marca</label><input id="pMarca" value="${escapeHtml(produto?.marca||'')}"></div>
-        <div class="field"><label>Modelo</label><input id="pModelo" value="${escapeHtml(produto?.modelo||'')}"></div>
+        <div class="field"><label>Marca</label><input id="pMarca" list="dlMarcas" autocomplete="off" placeholder="Escolha ou digite" value="${escapeHtml(produto?.marca||'')}"></div>
+        <div class="field"><label>Modelo</label><input id="pModelo" list="dlModelos" autocomplete="off" placeholder="Escolha ou digite" value="${escapeHtml(produto?.modelo||'')}"></div>
         <div class="field"><label>Cor</label><input id="pCor" value="${escapeHtml(produto?.cor||'')}"></div>
       </div>
       <div class="row-flex">
@@ -4284,6 +4285,7 @@ function openProdutoForm(produto){
     </div>
   `);
   
+  fillProdutoListas(produto);
   document.getElementById('pSalvarBtn').addEventListener('click', async ()=>{
     const nome = document.getElementById('pNome').value.trim();
     if(!nome){ toast('Informe o nome do produto', 'err'); return; }
@@ -5128,6 +5130,30 @@ function openPrecificacaoForm(p, onSaved){
     closeModal();
     if(onSaved) onSaved();
   });
+}
+
+async function fillProdutoListas(produto){
+  var box=document.getElementById('modalBox');
+  var prods=state.cache.produtos||[];
+  function uniq(arr){var seen={},out=[];arr.forEach(function(v){v=(v||'').trim();var k=v.toLowerCase();if(v&&!seen[k]){seen[k]=1;out.push(v)}});return out.sort(function(a,b){return a.localeCompare(b,'pt-BR')})}
+  function opts(arr){return arr.map(function(v){return '<option value="'+escapeHtml(v)+'"></option>'}).join('')}
+  var dm=document.createElement('datalist');dm.id='dlMarcas';dm.innerHTML=opts(uniq(prods.map(function(p){return p.marca})));
+  var dd=document.createElement('datalist');dd.id='dlModelos';
+  function fillModelos(){
+    var m=norm(document.getElementById('pMarca').value.trim());
+    var src=m?prods.filter(function(p){return norm(p.marca||'')===m}):prods;
+    dd.innerHTML=opts(uniq(src.map(function(p){return p.modelo})));
+  }
+  box.appendChild(dm);box.appendChild(dd);fillModelos();
+  document.getElementById('pMarca').addEventListener('input',fillModelos);
+  var forn=state.cache.fornecedores;
+  if(!forn){try{forn=await sbSelect('fornecedores');state.cache.fornecedores=forn}catch(e){forn=[]}}
+  var sel=document.getElementById('pFornecedor'); if(!sel) return;
+  var cur=(produto&&produto.fornecedor)||'';
+  var nomes=uniq((forn||[]).filter(function(f){return f.ativo!==false}).map(function(f){return f.nome}));
+  if(cur && !nomes.some(function(n){return n.toLowerCase()===cur.toLowerCase()})) nomes.unshift(cur);
+  var vazio=nomes.length?'Selecione o fornecedor':'Nenhum fornecedor cadastrado (cadastre na aba Fornecedores)';
+  sel.innerHTML='<option value="">'+vazio+'</option>'+nomes.map(function(n){return '<option value="'+escapeHtml(n)+'"'+(n.toLowerCase()===cur.toLowerCase()?' selected':'')+'>'+escapeHtml(n)+'</option>'}).join('');
 }
 
 async function renderUsuarios(){
