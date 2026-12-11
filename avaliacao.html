@@ -79,6 +79,15 @@ body{background:var(--bg)}
 .ig-card{background:#fff}
 .ig-hero{background:linear-gradient(#fff,#fff) padding-box,linear-gradient(90deg,var(--ig1),var(--ig2),var(--ig3)) border-box;box-shadow:0 12px 30px rgba(221,42,123,.16)}
 .btn-ig-big{box-shadow:0 8px 22px rgba(221,42,123,.28)}
+/* destaque piscando no Instagram */
+@keyframes igPulse{0%{box-shadow:0 0 0 0 rgba(221,42,123,.6),0 8px 22px rgba(221,42,123,.3)}70%{box-shadow:0 0 0 20px rgba(221,42,123,0),0 8px 22px rgba(221,42,123,.3)}100%{box-shadow:0 0 0 0 rgba(221,42,123,0),0 8px 22px rgba(221,42,123,.3)}}
+@keyframes igBlink{0%,100%{filter:brightness(1);transform:scale(1)}50%{filter:brightness(1.15);transform:scale(1.035)}}
+@keyframes igGlow{0%,100%{box-shadow:0 12px 30px rgba(221,42,123,.14)}50%{box-shadow:0 12px 44px rgba(221,42,123,.45)}}
+@keyframes igWiggle{0%,60%,100%{transform:rotate(0)}70%{transform:rotate(-8deg)}80%{transform:rotate(8deg)}90%{transform:rotate(-4deg)}}
+.btn-ig-big{animation:igPulse 1.6s ease-out infinite,igBlink 1.6s ease-in-out infinite}
+.ig-hero{animation:igGlow 1.6s ease-in-out infinite}
+.ig-hero .ig-big{animation:igWiggle 2.4s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.btn-ig-big,.ig-hero,.ig-hero .ig-big{animation:none}}
 </style>
 </head>
 <body>
