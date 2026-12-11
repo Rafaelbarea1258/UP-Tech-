@@ -69,6 +69,16 @@ button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{
 .ig-hero .ig-sub{margin:0 0 12px;color:var(--muted)}
 .ig-hero .ig-name{font-weight:700;font-size:1.2rem}
 .btn-ig-big{font-size:1.2rem;padding:1.1rem 1rem;margin-top:16px;box-shadow:0 8px 24px rgba(221,42,123,.35)}
+/* tema claro e limpo */
+:root{--bg:#F6F8FC;--surface:#FFFFFF;--ink:#14213D;--muted:#64708A;--line:#E3E8F2;--brand:#2E6BFF;--neon:#2E6BFF;--neon-soft:#2E6BFF;--star:#F5A500;color-scheme:light}
+body{background:var(--bg)}
+.head img{border-radius:10px}
+.card{background:#fff;box-shadow:0 10px 32px rgba(20,33,61,.08)}
+.opt{background:#fff;box-shadow:0 1px 2px rgba(20,33,61,.06)}
+.opt:hover{background:#F3F6FD}
+.ig-card{background:#fff}
+.ig-hero{background:linear-gradient(#fff,#fff) padding-box,linear-gradient(90deg,var(--ig1),var(--ig2),var(--ig3)) border-box;box-shadow:0 12px 30px rgba(221,42,123,.16)}
+.btn-ig-big{box-shadow:0 8px 22px rgba(221,42,123,.28)}
 </style>
 </head>
 <body>
@@ -117,10 +127,10 @@ const PERGUNTAS = [
   { chave: 'Rapidez', titulo: 'Como foi a rapidez e o prazo?' }
 ];
 const NIVEIS = [
-  { txt: 'Excelente', val: 5, cor: '#4FD18B' },
-  { txt: 'Bom', val: 4, cor: '#A3D955' },
-  { txt: 'Regular', val: 2, cor: '#F59E0B' },
-  { txt: 'Ruim', val: 1, cor: '#FF6B6B' }
+  { txt: 'Excelente', val: 5, cor: '#15803D' },
+  { txt: 'Bom', val: 4, cor: '#4D7C0F' },
+  { txt: 'Regular', val: 2, cor: '#B45309' },
+  { txt: 'Ruim', val: 1, cor: '#B91C1C' }
 ];
 let passo = 0, respostas = [], enviando = false;
 const primeiro = nomeParam.split(' ')[0];
