@@ -55,6 +55,14 @@ button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{
 .ig-handle{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600;font-size:1.1rem}
 .ig-ico{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(45deg,var(--ig1),var(--ig2),var(--ig3))}
 .foot{color:var(--muted);font-size:.8rem;text-align:center;margin-top:20px}
+.opts{display:grid;gap:10px}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:14px 16px;border-radius:12px;border:2px solid var(--c);background:#0F1119;color:var(--ink);font:700 1.1rem var(--body);cursor:pointer;transition:transform .1s,background .1s}
+.opt:hover{background:#171A26}
+.opt:active{transform:scale(.98)}
+.opt .st{color:var(--star);letter-spacing:2px;font-size:1.15rem}
+.opt .tx{color:var(--c)}
+.q-label b{font-weight:700}
+.prog{margin-top:18px;color:var(--muted);font-size:.9rem;text-align:center}
 </style>
 </head>
 <body>
@@ -65,40 +73,16 @@ button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{
   </div>
 
   <div class="card" id="formCard">
-    <h1 id="titulo">Como foi seu atendimento?</h1>
-    <p class="lead" id="sub">Leva menos de 1 minuto. Sua opinião nos ajuda a melhorar e ajuda outras pessoas a escolher a UP TECH.</p>
-
-    <div class="q">
-      <div class="q-label"><span>1</span>Que nota você dá para a UP TECH?</div>
-      <div class="stars" id="stars" role="radiogroup" aria-label="Nota de 1 a 5"></div>
-      <div class="star-txt" id="starTxt">Toque nas estrelas</div>
-    </div>
-
-    <div class="q">
-      <div class="q-label"><span>2</span>O que você mais gostou? <small style="color:var(--muted);font-weight:400">(pode marcar vários)</small></div>
-      <div class="chips" id="destaques"></div>
-    </div>
-
-    <div class="q">
-      <div class="q-label"><span>3</span>Você indicaria a UP TECH para um amigo?</div>
-      <div class="chips" id="recomenda"></div>
-    </div>
-
-    <div class="q">
-      <div class="q-label">Quer deixar um comentário? <small style="color:var(--muted);font-weight:400">(opcional)</small></div>
-      <textarea id="comentario" maxlength="600" placeholder="Conte como foi sua experiência"></textarea>
-    </div>
-
-    <div class="q" id="nomeBox" hidden>
-      <div class="q-label">Seu nome</div>
-      <input id="nome" maxlength="80" placeholder="Como podemos te chamar?">
-    </div>
-
-    <button class="btn btn-primary" id="enviar" disabled>Enviar avaliação</button>
-    <div class="err" id="err" hidden></div>
-  </div>
-
-  <div class="card done" id="doneCard" hidden>
+<h1 id="titulo">Como foi seu atendimento?</h1>
+<p class="lead" id="sub">Leva menos de 1 minuto. Sua opinião nos ajuda a melhorar.</p>
+<div class="q">
+<div class="q-label"><span id="qNum">1</span><b id="qTitulo"></b></div>
+<div class="opts" id="opcoes"></div>
+</div>
+<div class="prog" id="prog"></div>
+<div class="err" id="err" hidden></div>
+</div>
+<div class="card done" id="doneCard" hidden>
     <div class="big">💙</div>
     <h1 id="doneTitle" style="margin-top:10px">Obrigado pela sua avaliação!</h1>
     <p class="lead" id="doneTxt">Sua opinião foi enviada para a equipe da UP TECH.</p>
@@ -119,60 +103,72 @@ button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{
 const SUPABASE_URL = "https://wcchaejzblaerhndkkym.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_uk8FFRvd9A-8jZ_Pf80lfg_z8372CXq";
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
 const p = new URLSearchParams(location.search);
 const origem = ['os','venda'].includes(p.get('t')) ? p.get('t') : 'avulso';
 const refId = p.get('id') || null;
 const nomeParam = (p.get('n')||'').trim();
-
-const DESTAQUES = ['Atendimento','Rapidez','Preço justo','Qualidade do serviço','Explicação clara','Confiança'];
-const RECOMENDA = [['sim','Sim, com certeza'],['talvez','Talvez'],['nao','Não']];
-const STAR_TXT = ['','Ruim','Regular','Bom','Muito bom','Excelente!'];
-
-let nota = 0, recomenda = null; const sel = new Set();
+const PERGUNTAS = [
+  { chave: 'Atendimento', titulo: 'Como foi o nosso atendimento?' },
+  { chave: 'Qualidade do serviço', titulo: 'Como foi a qualidade do serviço ou do produto?' },
+  { chave: 'Rapidez', titulo: 'Como foi a rapidez e o prazo?' }
+];
+const NIVEIS = [
+  { txt: 'Excelente', val: 5, cor: '#4FD18B' },
+  { txt: 'Bom', val: 4, cor: '#A3D955' },
+  { txt: 'Regular', val: 2, cor: '#F59E0B' },
+  { txt: 'Ruim', val: 1, cor: '#FF6B6B' }
+];
+let passo = 0, respostas = [], enviando = false;
 const primeiro = nomeParam.split(' ')[0];
 if(primeiro){ document.getElementById('titulo').textContent = primeiro + ', como foi seu atendimento?'; }
-else { document.getElementById('nomeBox').hidden = false; }
-
-const starsEl = document.getElementById('stars');
-for(let i=1;i<=5;i++){
-  const b=document.createElement('button'); b.type='button'; b.textContent='★';
-  b.setAttribute('role','radio'); b.setAttribute('aria-label', i+' estrela'+(i>1?'s':''));
-  b.addEventListener('click',()=>{ nota=i; paint(); });
-  starsEl.appendChild(b);
+function mostrar(){
+  const q = PERGUNTAS[passo];
+  document.getElementById('qNum').textContent = passo + 1;
+  document.getElementById('qTitulo').textContent = q.titulo;
+  document.getElementById('prog').textContent = 'Pergunta ' + (passo + 1) + ' de ' + PERGUNTAS.length;
+  const el = document.getElementById('opcoes');
+  el.innerHTML = '';
+  NIVEIS.forEach((n, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'opt'; b.style.setProperty('--c', n.cor);
+    const st = document.createElement('span'); st.className = 'st'; st.textContent = '★'.repeat(n.val);
+    const tx = document.createElement('span'); tx.className = 'tx'; tx.textContent = n.txt;
+    b.appendChild(st); b.appendChild(tx);
+    b.addEventListener('click', () => responder(i));
+    el.appendChild(b);
+  });
 }
-function paint(){
-  [...starsEl.children].forEach((b,i)=>{ b.classList.toggle('on', i<nota); b.setAttribute('aria-checked', String(i+1===nota)); });
-  document.getElementById('starTxt').textContent = nota ? STAR_TXT[nota] : 'Toque nas estrelas';
-  document.getElementById('enviar').disabled = !nota;
-}
-const dEl=document.getElementById('destaques');
-DESTAQUES.forEach(t=>{ const c=document.createElement('button'); c.type='button'; c.className='chip'; c.textContent=t;
-  c.addEventListener('click',()=>{ sel.has(t)?sel.delete(t):sel.add(t); c.classList.toggle('on'); }); dEl.appendChild(c); });
-const rEl=document.getElementById('recomenda');
-RECOMENDA.forEach(([v,t])=>{ const c=document.createElement('button'); c.type='button'; c.className='chip'; c.textContent=t;
-  c.addEventListener('click',()=>{ recomenda=v; [...rEl.children].forEach(x=>x.classList.remove('on')); c.classList.add('on'); }); rEl.appendChild(c); });
-
 function showDone(jaAvaliou){
   document.getElementById('formCard').hidden = true;
-  const d=document.getElementById('doneCard'); d.hidden=false;
-  if(jaAvaliou){ document.getElementById('doneTitle').textContent='Você já avaliou este atendimento'; document.getElementById('doneTxt').textContent='Muito obrigado! Sua avaliação já está com a gente.'; }
-  window.scrollTo({top:0,behavior:'smooth'});
+  const d = document.getElementById('doneCard'); d.hidden = false;
+  if(jaAvaliou){
+    document.getElementById('doneTitle').textContent = 'Você já avaliou este atendimento';
+    document.getElementById('doneTxt').textContent = 'Muito obrigado! Sua avaliação já está com a gente.';
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
-
-document.getElementById('enviar').addEventListener('click', async ()=>{
-  const btn=document.getElementById('enviar'), err=document.getElementById('err');
-  err.hidden=true; btn.disabled=true; btn.textContent='Enviando...';
-  const cliente = nomeParam || document.getElementById('nome').value.trim() || null;
+async function responder(i){
+  if(enviando) return;
+  const n = NIVEIS[i];
+  respostas.push({ chave: PERGUNTAS[passo].chave, txt: n.txt, val: n.val });
+  if(passo < PERGUNTAS.length - 1){ passo++; mostrar(); return; }
+  enviando = true;
+  const err = document.getElementById('err'); err.hidden = true;
+  const media = respostas.reduce((t, r) => t + r.val, 0) / respostas.length;
+  const nota = Math.max(1, Math.min(5, Math.round(media)));
   const { error } = await sb.from('avaliacoes').insert({
-    origem, ref_id: refId, cliente, nota, destaques:[...sel], recomenda,
-    comentario: document.getElementById('comentario').value.trim() || null
+    origem, ref_id: refId, cliente: nomeParam || null, nota,
+    destaques: respostas.map(r => r.chave + ': ' + r.txt),
+    recomenda: null, comentario: null
   });
+  enviando = false;
   if(!error){ showDone(false); return; }
-  if(error.code==='23505'){ showDone(true); return; }
-  err.textContent='Não foi possível enviar agora. Verifique sua internet e tente de novo.'; err.hidden=false;
-  btn.disabled=false; btn.textContent='Enviar avaliação';
-});
+  respostas.pop();
+  if(error.code === '23505'){ showDone(true); return; }
+  err.textContent = 'Não foi possível enviar agora. Verifique sua internet e toque de novo.';
+  err.hidden = false;
+}
+mostrar();
 </script>
 </body>
 </html>
