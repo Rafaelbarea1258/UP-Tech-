@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Solicitação de orçamento - UP TECH</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef1f6;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#0b0b0b}
+.bar{max-width:820px;margin:16px auto 0;padding:0 16px;display:flex;gap:10px;justify-content:flex-end}
+.bar button{padding:11px 20px;font-size:15px;font-weight:600;border-radius:10px;border:0;background:#2563eb;color:#fff;cursor:pointer}
+.sheet{max-width:820px;margin:14px auto 30px;background:#fff;padding:36px;border-radius:12px;box-shadow:0 2px 14px rgba(0,0,0,.08)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:3px solid #0b0b0b;padding-bottom:16px;margin-bottom:22px}
+.top h1{font-size:22px;margin:0}
+.top .muted{color:#666;font-size:12.5px;margin-top:4px}
+.top img{height:58px;border-radius:8px}
+.info{display:flex;flex-wrap:wrap;gap:12px 36px;margin-bottom:22px;font-size:14px}
+.info .l{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:#888;font-weight:700;margin-bottom:4px}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-bottom:20px;min-width:560px}
+th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;color:#888;border-bottom:2px solid #ddd;padding:8px 6px}
+td{padding:14px 6px;border-bottom:1px solid #ccc;font-size:14px;height:46px;vertical-align:middle}
+.note{background:#f6f7fb;border-radius:8px;padding:12px 14px;font-size:14px;margin-bottom:18px}
+.foot{margin-top:26px;font-size:12px;color:#777;border-top:1px solid #eee;padding-top:14px;line-height:1.6}
+.msg{text-align:center;color:#666;padding:40px 0}
+@media (max-width:600px){.sheet{padding:20px 16px;margin:10px 0;border-radius:0}.top h1{font-size:18px}.top img{height:44px}}
+@media print{body{background:#fff}.bar{display:none}.sheet{box-shadow:none;margin:0;padding:0;border-radius:0;max-width:none}}
+</style>
+</head>
+<body>
+<div class="bar"><button id="pdfBtn" type="button">Baixar / imprimir PDF</button></div>
+<div class="sheet" id="doc"><p class="msg">Carregando o pedido...</p></div>
+<script>
+(function(){
+  var SB='https://wcchaejzblaerhndkkym.supabase.co/rest/v1/cotacoes_fornecedor';
+  var KEY='sb_publishable_uk8FFRvd9A-8jZ_Pf80lfg_z8372CXq';
+  var LOGO='data:image/webp;base64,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';
+  var params=new URLSearchParams(location.search);
+  var id=params.get('id')||'';
+  var doc=document.getElementById('doc');
+  function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  document.getElementById('pdfBtn').addEventListener('click',function(){window.print()});
+  function falha(m){doc.innerHTML='<p class="msg">'+esc(m)+'</p>';document.getElementById('pdfBtn').style.display='none'}
+  if(!id){falha('Link inválido.');return}
+  fetch(SB+'?id=eq.'+encodeURIComponent(id)+'&select=*',{headers:{apikey:KEY,Authorization:'Bearer '+KEY}})
+    .then(function(r){return r.ok?r.json():[]})
+    .then(function(rows){
+      var c=rows&&rows[0];
+      if(!c){falha('Pedido não encontrado.');return}
+      var data=new Date(c.created_at).toLocaleDateString('pt-BR');
+      var itens=Array.isArray(c.itens)?c.itens:[];
+      var linhas=itens.map(function(i,k){
+        return '<tr><td>'+(k+1)+'</td><td><strong>'+esc(i.desc)+'</strong></td><td style="text-align:center">'+esc(i.qtd)+'</td><td>'+esc(i.obs||'')+'</td><td></td><td></td></tr>';
+      }).join('');
+      doc.innerHTML=
+        '<div class="top"><div><h1>Solicitação de orçamento</h1><div class="muted">UP TECH Soluções Tecnológicas</div></div><img src="'+LOGO+'" alt="UP TECH"></div>'
+        +'<div class="info"><div><div class="l">Para</div>'+esc(c.fornecedor_nome||'Fornecedor')+'</div><div><div class="l">Data</div>'+data+'</div>'
+        +(c.referencia?'<div><div class="l">Referência</div>'+esc(c.referencia)+'</div>':'')+'</div>'
+        +'<div class="tw"><table><thead><tr><th>#</th><th>Item</th><th style="text-align:center">Qtd.</th><th>Observação</th><th>Valor unit. (R$)</th><th>Prazo / disponibilidade</th></tr></thead><tbody>'+linhas+'</tbody></table></div>'
+        +(c.observacao?'<div class="note"><strong>Observação:</strong> '+esc(c.observacao)+'</div>':'')
+        +'<div class="foot">Por favor, informe o valor unitário e o prazo de cada item e responda a quem enviou este pedido. Solicitação enviada por UP TECH Soluções Tecnológicas.</div>';
+      document.title='Solicitação de orçamento - '+(c.fornecedor_nome||'UP TECH');
+      if(params.get('print')==='1'){setTimeout(function(){window.print()},700)}
+    })
+    .catch(function(){falha('Não foi possível carregar o pedido. Tente novamente.')});
+})();
+</script>
+</body>
+</html>
