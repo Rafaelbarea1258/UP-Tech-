@@ -4006,7 +4006,7 @@ async function renderCompras(){
         <input id="compSearch" placeholder="Buscar produto ou fornecedor...">
         <select id="compFornecedorFiltro"><option value="">Todos os fornecedores</option>${fornecedores.map(f=>`<option value="${f.id}">${escapeHtml(f.nome)}</option>`).join('')}</select>
       </div>
-      <button class="btn btn-primary" id="novaCompraBtn">+ Registrar compra</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-secondary" id="cotacaoBtn">Pedir orçamento ao fornecedor</button><button class="btn btn-primary" id="novaCompraBtn">+ Registrar compra</button></div>
     </div>
     <div class="card" style="margin-bottom:14px;">
       <div style="display:flex;gap:28px;flex-wrap:wrap;">
@@ -4015,7 +4015,7 @@ async function renderCompras(){
       </div>
     </div>
     <div class="card">
-      <table><thead><tr><th>Data</th><th>Produto</th><th>Quantidade</th><th>Valor unit.</th><th>Variação</th><th>Total</th><th>Fornecedor</th></tr></thead>
+      <table><thead><tr><th>Data</th><th>Produto</th><th>Quantidade</th><th>Valor unit.</th><th>Variação</th><th>Total</th><th>Fornecedor</th>${state.user.cargo==='admin'?'<th></th>':''}</tr></thead>
       <tbody id="compTbody"></tbody></table>
       <div id="compEmpty" class="hint" style="padding:16px 0;display:none;">Nenhuma compra registrada ainda.</div>
     </div>
@@ -4055,10 +4055,12 @@ async function renderCompras(){
         <td>${fmtMoney(e.valor_pago)}</td>
         <td>${variacaoHtml}</td>
         <td>${fmtMoney(total)}</td>
-        <td>${escapeHtml(nomeFornecedor(e))}</td>
+        <td>${escapeHtml(nomeFornecedor(e))}</td>${state.user.cargo==='admin'?`<td style="white-space:nowrap"><button class="btn btn-secondary btn-sm" data-comp-edit="${e.id}">Editar</button> <button class="btn btn-secondary btn-sm" style="color:var(--critical)" data-comp-del="${e.id}">Excluir</button></td>`:''}
       </tr>`;
     }).join('');
     document.getElementById('compEmpty').style.display = rows.length ? 'none' : '';
+    tbody.querySelectorAll('[data-comp-edit]').forEach(b=>b.addEventListener('click',()=>abrirEditarCompraModal(entradas.find(x=>x.id===b.dataset.compEdit),produtos,entradas,fornecedores)));
+    tbody.querySelectorAll('[data-comp-del]').forEach(b=>b.addEventListener('click',()=>abrirExcluirCompraModal(entradas.find(x=>x.id===b.dataset.compDel),produtos,entradas)));
     const totalGasto = rows.reduce((acc,e)=> acc + (e.quantidade||0)*(e.valor_pago||0), 0);
     document.getElementById('compTotalGasto').textContent = fmtMoney(totalGasto);
     document.getElementById('compQtdTotal').textContent = rows.length;
@@ -4066,7 +4068,155 @@ async function renderCompras(){
   document.getElementById('compSearch').addEventListener('input', draw);
   document.getElementById('compFornecedorFiltro').addEventListener('change', draw);
   document.getElementById('novaCompraBtn').addEventListener('click', ()=> abrirNovaCompraModal(produtos, entradas, fornecedores));
+  document.getElementById('cotacaoBtn').addEventListener('click', ()=> abrirCotacaoFornecedorModal(fornecedores, produtos));
   draw();
+}
+
+function abrirEditarCompraModal(e, produtos, entradas, fornecedores){
+  if(!e) return;
+  var p=produtos.find(function(x){return x.id===e.produto_id});
+  var lista=entradas.filter(function(x){return x.produto_id===e.produto_id}).sort(function(a,b){return new Date(b.created_at)-new Date(a.created_at)});
+  var isUltima=lista.length>0&&lista[0].id===e.id;
+  openModal('<div class="modal-header"><h3>Editar compra</h3><button class="close-x" onclick="closeModal()">&times;</button></div>'
+    +'<div class="modal-body">'
+    +'<div class="field"><label>Produto</label><input value="'+escapeHtml(p?p.nome:'Produto removido')+'" readonly></div>'
+    +'<div class="row-flex"><div class="field"><label>Quantidade</label><input id="ecQtd" type="number" min="1" value="'+(e.quantidade||1)+'"></div>'
+    +'<div class="field"><label>Valor unitário (R$)</label><input id="ecValor" type="number" min="0" step="0.01" value="'+(Number(e.valor_pago)||0)+'"></div></div>'
+    +'<div class="field"><label>Fornecedor</label><select id="ecForn"><option value="">Não informado</option>'
+    +fornecedores.map(function(f){return '<option value="'+f.id+'"'+(f.id===e.fornecedor_id?' selected':'')+'>'+escapeHtml(f.nome)+'</option>'}).join('')+'</select></div>'
+    +'<div class="field"><label>Observações</label><input id="ecObs" value="'+escapeHtml(e.observacoes||'')+'"></div>'
+    +'<div class="hint">Ao salvar, o estoque do produto é ajustado pela diferença de quantidade'+(isUltima?' e o custo do produto passa a ser o novo valor (esta é a compra mais recente dele).':'.')+'</div>'
+    +'</div>'
+    +'<div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" id="ecSalvarBtn">Salvar alterações</button></div>');
+  document.getElementById('ecSalvarBtn').addEventListener('click', async function(){
+    var qtd=Number(document.getElementById('ecQtd').value)||0;
+    var valor=Number(document.getElementById('ecValor').value)||0;
+    var fid=document.getElementById('ecForn').value||null;
+    var obs=document.getElementById('ecObs').value.trim();
+    if(qtd<=0){ toast('Informe uma quantidade válida','err'); return; }
+    var btn=document.getElementById('ecSalvarBtn'); btn.disabled=true; btn.textContent='Salvando...';
+    try{
+      var fnome=fid?((fornecedores.find(function(f){return f.id===fid})||{}).nome||null):null;
+      var r=await sb.from('entradas_estoque').update({quantidade:qtd,valor_pago:valor,fornecedor_id:fid,fornecedor:fnome,observacoes:obs||null}).eq('id',e.id);
+      if(r.error) throw r.error;
+      if(p){
+        var upd={estoque_atual:Math.max(0,(p.estoque_atual||0)+(qtd-(e.quantidade||0)))};
+        if(isUltima) upd.custo=valor;
+        var r2=await sb.from('produtos').update(upd).eq('id',p.id);
+        if(r2.error) throw r2.error;
+      }
+      toast('Compra atualizada','ok'); closeModal(); navigate('compras');
+    }catch(err){ console.error(err); toast('Erro ao salvar: '+err.message,'err'); btn.disabled=false; btn.textContent='Salvar alterações'; }
+  });
+}
+
+function abrirExcluirCompraModal(e, produtos, entradas){
+  if(!e) return;
+  var p=produtos.find(function(x){return x.id===e.produto_id});
+  var lista=entradas.filter(function(x){return x.produto_id===e.produto_id}).sort(function(a,b){return new Date(b.created_at)-new Date(a.created_at)});
+  var isUltima=lista.length>0&&lista[0].id===e.id;
+  openModal('<div class="modal-header"><h3>Excluir compra</h3><button class="close-x" onclick="closeModal()">&times;</button></div>'
+    +'<div class="modal-body"><p>Excluir a compra de <strong>'+escapeHtml(p?p.nome:'produto removido')+'</strong> ('+(e.quantidade||0)+' un. a '+fmtMoney(e.valor_pago)+')?</p>'
+    +'<div class="hint">O estoque do produto será reduzido em '+(e.quantidade||0)+' unidade(s)'+((isUltima&&lista[1])?' e o custo volta para '+fmtMoney(lista[1].valor_pago)+' (compra anterior).':'.')+' Essa ação não pode ser desfeita.</div></div>'
+    +'<div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" style="background:var(--critical)" id="exCompraBtn">Excluir compra</button></div>');
+  document.getElementById('exCompraBtn').addEventListener('click', async function(){
+    var btn=document.getElementById('exCompraBtn'); btn.disabled=true; btn.textContent='Excluindo...';
+    try{
+      var r=await sb.from('entradas_estoque').delete().eq('id',e.id);
+      if(r.error) throw r.error;
+      if(p){
+        var upd={estoque_atual:Math.max(0,(p.estoque_atual||0)-(e.quantidade||0))};
+        if(isUltima&&lista[1]) upd.custo=Number(lista[1].valor_pago)||0;
+        var r2=await sb.from('produtos').update(upd).eq('id',p.id);
+        if(r2.error) throw r2.error;
+      }
+      toast('Compra excluída','ok'); closeModal(); navigate('compras');
+    }catch(err){ console.error(err); toast('Erro ao excluir: '+err.message,'err'); btn.disabled=false; btn.textContent='Excluir compra'; }
+  });
+}
+
+function abrirCotacaoFornecedorModal(fornecedores, produtos){
+  var sug=(produtos||[]).filter(function(p){return p.ativo!==false}).map(function(p){return '<option value="'+escapeHtml(p.nome)+'"></option>'}).join('');
+  function linha(){
+    return '<div class="cotItem" style="display:grid;grid-template-columns:1.4fr 70px 1fr 36px;gap:8px;margin-bottom:8px;align-items:center">'
+      +'<input class="cotDesc" list="cotSug" placeholder="Ex: Tela Moto G35">'
+      +'<input class="cotQtd" type="number" min="1" value="1">'
+      +'<input class="cotObs" placeholder="Obs. (ex: original, com aro)">'
+      +'<button type="button" class="btn btn-secondary btn-sm cotDel" title="Remover">&times;</button></div>';
+  }
+  openModal('<div class="modal-header"><h3>Pedir orçamento ao fornecedor</h3><button class="close-x" onclick="closeModal()">&times;</button></div>'
+    +'<div class="modal-body">'
+    +'<div class="field"><label>Fornecedor</label><select id="cotForn"><option value="">Escolher o contato depois, no WhatsApp</option>'
+    +fornecedores.filter(function(f){return f.ativo!==false}).map(function(f){return '<option value="'+f.id+'">'+escapeHtml(f.nome)+(f.telefone?' - '+escapeHtml(f.telefone):' (sem telefone)')+'</option>'}).join('')+'</select></div>'
+    +'<div class="field"><label>Aparelho ou cliente (opcional)</label><input id="cotRef" placeholder="Ex: Moto G35 do cliente João"></div>'
+    +'<label style="font-size:12px;color:var(--muted)">Itens que você precisa orçar</label>'
+    +'<datalist id="cotSug">'+sug+'</datalist><div id="cotItens" style="margin-top:6px">'+linha()+'</div>'
+    +'<button type="button" class="btn btn-secondary btn-sm" id="cotAdd">+ Adicionar item</button>'
+    +'<div class="field" style="margin-top:12px"><label>Observação geral (opcional)</label><input id="cotObsGeral" placeholder="Ex: preciso hoje, retiro na loja"></div>'
+    +'<div class="hint">No PDF ficam colunas em branco para o fornecedor preencher valor e prazo. O WhatsApp abre com a mensagem pronta e a lista dos itens; para mandar o PDF, salve-o e anexe na conversa.</div>'
+    +'</div>'
+    +'<div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button class="btn btn-secondary" id="cotPdf">Baixar PDF</button><button class="btn btn-primary" id="cotWa">Enviar no WhatsApp</button></div>');
+  var lista=document.getElementById('cotItens');
+  document.getElementById('cotAdd').addEventListener('click', function(){ lista.insertAdjacentHTML('beforeend', linha()); });
+  lista.addEventListener('click', function(ev){
+    var b=ev.target.closest('.cotDel'); if(!b) return;
+    var row=b.closest('.cotItem');
+    if(lista.children.length>1){ row.remove(); } else { row.querySelector('.cotDesc').value=''; row.querySelector('.cotObs').value=''; row.querySelector('.cotQtd').value='1'; }
+  });
+  function coletar(){
+    var itens=[].slice.call(lista.querySelectorAll('.cotItem')).map(function(r){
+      return {desc:r.querySelector('.cotDesc').value.trim(), qtd:Number(r.querySelector('.cotQtd').value)||1, obs:r.querySelector('.cotObs').value.trim()};
+    }).filter(function(i){return i.desc});
+    var fid=document.getElementById('cotForn').value;
+    return {itens:itens, forn:fornecedores.find(function(f){return f.id===fid})||null, ref:document.getElementById('cotRef').value.trim(), obs:document.getElementById('cotObsGeral').value.trim()};
+  }
+  document.getElementById('cotWa').addEventListener('click', function(){
+    var d=coletar();
+    if(!d.itens.length){ toast('Inclua pelo menos um item','err'); return; }
+    var nl=String.fromCharCode(10);
+    var l=['Olá'+(d.forn?', '+d.forn.nome:'')+'! Tudo bem? Aqui é o Rafael da UP TECH.','Preciso de orçamento (valor e prazo) destes itens:',''];
+    d.itens.forEach(function(i,k){ l.push((k+1)+'. '+i.desc+' - '+i.qtd+' un.'+(i.obs?' ('+i.obs+')':'')); });
+    if(d.ref){ l.push('','Para: '+d.ref); }
+    if(d.obs){ l.push('',d.obs); }
+    l.push('','Pode me passar o valor e a disponibilidade? Obrigado!');
+    var tel=d.forn&&d.forn.telefone?String(d.forn.telefone).split('').filter(function(c){return c>='0'&&c<='9'}).join(''):'';
+    if(tel&&tel.length<=11&&tel.slice(0,2)!=='55') tel='55'+tel;
+    window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(l.join(nl)),'_blank');
+  });
+  document.getElementById('cotPdf').addEventListener('click', function(){
+    var d=coletar();
+    if(!d.itens.length){ toast('Inclua pelo menos um item','err'); return; }
+    exportarCotacaoPDF(d);
+  });
+}
+
+function exportarCotacaoPDF(d){
+  var win=window.open('','_blank','width=850,height=1000');
+  if(!win){ toast('Não foi possível abrir a janela de impressão. Verifique o bloqueador de pop-ups.','err'); return; }
+  var logo=(typeof LOGO_URI!=='undefined'&&LOGO_URI)?'<img src="'+LOGO_URI+'" style="height:56px;border-radius:8px">':'';
+  var linhas=d.itens.map(function(i,k){
+    return '<tr><td>'+(k+1)+'</td><td><strong>'+escapeHtml(i.desc)+'</strong></td><td style="text-align:center">'+i.qtd+'</td><td>'+escapeHtml(i.obs||'')+'</td><td></td><td></td></tr>';
+  }).join('');
+  var hoje=new Date().toLocaleDateString('pt-BR');
+  var html='<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Solicitação de orçamento - UP TECH</title><style>'
+    +'*{box-sizing:border-box} body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#0b0b0b;padding:40px;max-width:760px;margin:0 auto}'
+    +'.top{display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid #0b0b0b;padding-bottom:16px;margin-bottom:22px}'
+    +'.top h1{font-size:20px;margin:0}.top .muted{color:#666;font-size:12px;margin-top:3px}'
+    +'.info{display:flex;gap:30px;margin-bottom:22px;font-size:13.5px}.info .l{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:#888;font-weight:700;margin-bottom:4px}'
+    +'table{width:100%;border-collapse:collapse;margin-bottom:20px}th{text-align:left;font-size:10.5px;text-transform:uppercase;color:#888;border-bottom:2px solid #ddd;padding:8px 6px}'
+    +'td{padding:14px 6px;border-bottom:1px solid #ccc;font-size:13.5px;height:44px}'
+    +'.foot{margin-top:30px;font-size:11.5px;color:#777;border-top:1px solid #eee;padding-top:14px;line-height:1.6}'
+    +'.bar{text-align:center;margin-bottom:20px}.bar button{padding:10px 22px;font-size:14px;border-radius:8px;border:0;background:#2563eb;color:#fff;cursor:pointer}'
+    +'@media print{.bar{display:none} body{padding:0}}</style></head><body>'
+    +'<div class="bar"><button onclick="window.print()">Imprimir / Salvar como PDF</button></div>'
+    +'<div class="top"><div><h1>Solicitação de orçamento</h1><div class="muted">UP TECH Soluções Tecnológicas</div></div>'+logo+'</div>'
+    +'<div class="info"><div><div class="l">Para</div>'+escapeHtml(d.forn?d.forn.nome:'Fornecedor')+'</div><div><div class="l">Data</div>'+hoje+'</div>'
+    +(d.ref?'<div><div class="l">Referência</div>'+escapeHtml(d.ref)+'</div>':'')+'</div>'
+    +'<table><thead><tr><th>#</th><th>Item</th><th style="text-align:center">Qtd.</th><th>Observação</th><th>Valor unit. (R$)</th><th>Prazo / disponibilidade</th></tr></thead><tbody>'+linhas+'</tbody></table>'
+    +(d.obs?'<p><strong>Observação:</strong> '+escapeHtml(d.obs)+'</p>':'')
+    +'<div class="foot">Solicitação de orçamento enviada por UP TECH Soluções Tecnológicas. Favor preencher valor unitário e prazo e devolver ao solicitante.</div>'
+    +'</body></html>';
+  win.document.open(); win.document.write(html); win.document.close();
 }
 
 function abrirNovaCompraModal(produtos, entradas, fornecedores){
@@ -4741,7 +4891,110 @@ async function openClienteHistorico(clienteId){
 }
 
 /* ================= FINANCEIRO ================= */
-async function renderFinanceiro(){
+async function renderFinanceiro(){ await renderFinanceiroBase(); try{ await renderDizimoCard(); }catch(e){ console.error(e); } }
+var DIZIMO_PADRAO={percentual:10,km_ida_volta:5.8,km_por_litro:10,preco_litro:6.47,taxa_cartao:15};
+async function carregarConfigDizimo(){
+  var cfg=Object.assign({},DIZIMO_PADRAO);
+  try{
+    var r=await sb.from('configuracoes').select('valor').eq('chave','dizimo').maybeSingle();
+    if(r.data&&r.data.valor) cfg=Object.assign(cfg,r.data.valor);
+  }catch(e){}
+  return cfg;
+}
+
+async function renderDizimoCard(){
+  var chart=document.getElementById('finChart'); if(!chart) return;
+  var anchor=chart.closest('.card'); if(!anchor) return;
+  var old=document.getElementById('dizimoBox'); if(old) old.remove();
+  var box=document.createElement('div'); box.className='card'; box.id='dizimoBox'; box.style.marginBottom='18px';
+  anchor.insertAdjacentElement('afterend',box);
+  box.innerHTML='<div class="hint">Calculando o dízimo...</div>';
+  var cfg=await carregarConfigDizimo();
+  var rs=await Promise.all([
+    sb.from('vendas').select('*').order('created_at',{ascending:false}),
+    sb.from('itens_venda').select('*'),
+    sb.from('produtos').select('id,nome,custo'),
+    sb.from('clientes').select('id,nome')
+  ]);
+  var vendas=(rs[0].data||[]).filter(function(v){return !/cancel/i.test(v.status||'')});
+  var itens=rs[1].data||[];
+  var custoProd={}; (rs[2].data||[]).forEach(function(p){custoProd[p.id]=Number(p.custo)||0});
+  var nomeCli={}; (rs[3].data||[]).forEach(function(c){nomeCli[c.id]=c.nome});
+  var viagem={};
+  vendas.forEach(function(v){ viagem[v.id]=/^convertida/i.test(v.observacoes||''); });
+  var periodo='mes';
+  var hoje=new Date();
+  var mesAtual=localDateStr(hoje).slice(0,7);
+  var ant=new Date(hoje.getFullYear(),hoje.getMonth()-1,1);
+  var mesAnt=localDateStr(ant).slice(0,7);
+  function noPeriodo(ym){ if(periodo==='tudo') return true; return ym===(periodo==='mes'?mesAtual:mesAnt); }
+
+  function draw(){
+    var pct=Number(cfg.percentual)||0;
+    var combViagem=(Number(cfg.km_ida_volta)||0)/(Number(cfg.km_por_litro)||1)*(Number(cfg.preco_litro)||0);
+    var taxaCartao=Number(cfg.taxa_cartao)||0;
+    var rows=vendas.filter(function(v){ return noPeriodo(localDateStr(new Date(v.created_at)).slice(0,7)); }).map(function(v){
+      var receita=Number(v.total)||0;
+      var custo=itens.filter(function(i){return i.venda_id===v.id}).reduce(function(s,i){return s+(Number(i.quantidade)||0)*(custoProd[i.produto_id]||0)},0);
+      var taxa=/cart|cr.dit|d.bito/i.test(v.forma_pagamento||'')?receita*taxaCartao/100:0;
+      var comb=viagem[v.id]?combViagem:0;
+      var lucro=receita-custo-taxa-comb;
+      return {v:v,receita:receita,custo:custo,taxa:taxa,comb:comb,lucro:lucro,diz:Math.max(0,lucro)*pct/100};
+    });
+    var somaLucro=rows.reduce(function(s,r){return s+r.lucro},0);
+    var somaDizVendas=rows.reduce(function(s,r){return s+r.diz},0);
+    var saidas=(state.cache.financeiro||[]).filter(function(f){return f.tipo==='saida'&&noPeriodo((f.data||'').slice(0,7))}).reduce(function(s,f){return s+Number(f.valor||0)},0);
+    var baseFinal=somaLucro-saidas;
+    var dizFinal=Math.max(0,baseFinal)*pct/100;
+    var linhas=rows.length?rows.map(function(r){
+      var v=r.v;
+      return '<tr><td>'+new Date(v.created_at).toLocaleDateString('pt-BR')+'</td>'
+        +'<td>#'+v.numero+'</td>'
+        +'<td>'+escapeHtml(nomeCli[v.cliente_id]||'-')+'</td>'
+        +'<td>'+fmtMoney(r.receita)+'</td>'
+        +'<td>'+fmtMoney(r.custo)+'</td>'
+        +'<td>'+(r.taxa?fmtMoney(r.taxa):'-')+'</td>'
+        +'<td><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" data-viagem="'+v.id+'"'+(viagem[v.id]?' checked':'')+'> '+(viagem[v.id]?fmtMoney(r.comb):'sem viagem')+'</label></td>'
+        +'<td><strong>'+fmtMoney(r.lucro)+'</strong></td>'
+        +'<td><strong style="color:var(--diverging-in)">'+fmtMoney(r.diz)+'</strong></td></tr>';
+    }).join(''):'<tr class="empty-row"><td colspan="9">Nenhuma venda neste período.</td></tr>';
+    box.innerHTML='<div class="section-head"><div><h2>Dízimo</h2><div class="hint">Calculado sobre o lucro líquido de cada venda: valor da venda − custo da peça − taxa da maquininha (cartão) − combustível da ida buscar a peça.</div></div>'
+      +'<select id="dizPeriodo"><option value="mes"'+(periodo==='mes'?' selected':'')+'>Este mês</option><option value="anterior"'+(periodo==='anterior'?' selected':'')+'>Mês passado</option><option value="tudo"'+(periodo==='tudo'?' selected':'')+'>Tudo</option></select></div>'
+      +'<div class="grid grid-3" style="margin:12px 0">'
+      +'<div class="card stat-tile"><div class="stat-label">Lucro líquido das vendas</div><div class="stat-value">'+fmtMoney(somaLucro)+'</div></div>'
+      +'<div class="card stat-tile"><div class="stat-label">Outras despesas lançadas (saídas)</div><div class="stat-value">'+fmtMoney(saidas)+'</div></div>'
+      +'<div class="card stat-tile"><div class="stat-label">Dízimo a separar ('+pct+'%)</div><div class="stat-value" style="color:var(--diverging-in)">'+fmtMoney(dizFinal)+'</div></div>'
+      +'</div>'
+      +'<div class="hint" style="margin-bottom:10px">O dízimo a separar é '+pct+'% do lucro líquido das vendas menos as saídas lançadas no período. Soma dos dízimos por venda (sem descontar as saídas): '+fmtMoney(somaDizVendas)+'. Lance em "Saídas" só despesas fora das peças (aluguel, internet, luz...), pois o custo da peça já é descontado em cada venda.</div>'
+      +'<div class="table-wrap"><table><thead><tr><th>Data</th><th>Venda</th><th>Cliente</th><th>Valor</th><th>Custo da peça</th><th>Maquininha</th><th>Combustível (ida buscar a peça)</th><th>Lucro líquido</th><th>Dízimo</th></tr></thead><tbody>'+linhas+'</tbody></table></div>'
+      +'<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Ajustar parâmetros do cálculo</summary>'
+      +'<div class="row-flex" style="margin-top:10px;flex-wrap:wrap">'
+      +'<div class="field"><label>Dízimo (%)</label><input id="dzPct" type="number" step="0.1" min="0" value="'+cfg.percentual+'"></div>'
+      +'<div class="field"><label>Km ida e volta até o fornecedor</label><input id="dzKm" type="number" step="0.1" min="0" value="'+cfg.km_ida_volta+'"></div>'
+      +'<div class="field"><label>Km por litro do carro</label><input id="dzKml" type="number" step="0.1" min="0.1" value="'+cfg.km_por_litro+'"></div>'
+      +'<div class="field"><label>Preço do litro (R$)</label><input id="dzLitro" type="number" step="0.01" min="0" value="'+cfg.preco_litro+'"></div>'
+      +'<div class="field"><label>Taxa da maquininha (%)</label><input id="dzTaxa" type="number" step="0.1" min="0" value="'+cfg.taxa_cartao+'"></div>'
+      +'</div><div class="hint">Cada ida custa '+fmtMoney(combViagem)+' de combustível com estes valores. Marque ou desmarque a caixa de combustível em cada venda se você foi ou não buscar a peça (as vendas vindas de orçamento já vêm marcadas). Se a forma de pagamento da venda estiver como "não informado", a taxa da maquininha não é descontada.</div>'
+      +'<button class="btn btn-primary btn-sm" id="dzSalvar" style="margin-top:8px">Salvar parâmetros</button></details>';
+    document.getElementById('dizPeriodo').addEventListener('change', function(ev){ periodo=ev.target.value; draw(); });
+    box.querySelectorAll('[data-viagem]').forEach(function(c){ c.addEventListener('change', function(){ viagem[c.dataset.viagem]=c.checked; draw(); }); });
+    document.getElementById('dzSalvar').addEventListener('click', async function(){
+      var novo={
+        percentual:Number(document.getElementById('dzPct').value)||0,
+        km_ida_volta:Number(document.getElementById('dzKm').value)||0,
+        km_por_litro:Number(document.getElementById('dzKml').value)||1,
+        preco_litro:Number(document.getElementById('dzLitro').value)||0,
+        taxa_cartao:Number(document.getElementById('dzTaxa').value)||0
+      };
+      var r=await sb.from('configuracoes').upsert({chave:'dizimo',valor:novo,updated_at:new Date().toISOString()});
+      if(r.error){ toast('Erro ao salvar parâmetros: '+r.error.message,'err'); return; }
+      cfg=novo; toast('Parâmetros salvos','ok'); draw();
+    });
+  }
+  draw();
+}
+
+async function renderFinanceiroBase(){
   const financeiro = await sbSelect('financeiro_lancamentos');
   state.cache.financeiro = financeiro;
   document.getElementById('content').innerHTML = `
