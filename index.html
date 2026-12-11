@@ -315,6 +315,7 @@ tbody tr:hover{background:#f9fafb;}
         <div class="navitem" data-view="diagnostico"><span class="ico">&#128269;</span> Diagnóstico</div>
         <div class="navitem" data-view="checklist"><span class="ico">&#9989;</span> Checklist</div>
         <div class="navitem" data-view="estoque"><span class="ico">&#128230;</span> Estoque</div>
+        <div class="navitem" data-view="precificacao"><span class="ico">&#128178;</span> Preços</div>
         <div class="navitem" data-view="carcacas"><span class="ico">&#129513;</span> Carcaças</div>
         <div class="navitem" data-view="compras"><span class="ico">&#128722;</span> Compras</div>
         <div class="navitem" data-view="fornecedores"><span class="ico">&#127970;</span> Fornecedores</div>
@@ -763,7 +764,7 @@ function enterApp(){
 
 function applyRolePermissions(){
   const cargo = state.user.cargo;
-  const adminOnly = document.querySelectorAll('[data-view="usuarios"]');
+  const adminOnly = document.querySelectorAll('[data-view="usuarios"],[data-view="precificacao"]');
   adminOnly.forEach(el => { el.style.display = (cargo === 'admin') ? '' : 'none'; });
 }
 
@@ -783,6 +784,7 @@ const VIEW_META = {
   financeiro: {title:'Financeiro', sub:'Caixa, contas a pagar e a receber'},
   relatorios: {title:'Relatórios', sub:'Desempenho da loja'},
   avaliacoes: {title:'Avaliações', sub:'Pesquisa de satisfação dos clientes'},
+  precificacao: {title:'Preços', sub:'Calcular o preço de venda dos produtos'},
   usuarios: {title:'Usuários', sub:'Equipe com acesso ao sistema'},
 };
 
@@ -1967,6 +1969,7 @@ async function navigate(view, force=false){
       case 'financeiro': await renderFinanceiro(); break;
       case 'relatorios': await renderRelatorios(); break;
       case 'avaliacoes': await renderAvaliacoes(); break;
+      case 'precificacao': await renderPrecificacao(); break;
       case 'usuarios': await renderUsuarios(); break;
     }
   }catch(err){
@@ -3617,7 +3620,7 @@ async function renderEstoque(){
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Código</th><th>Produto</th><th>Categoria</th><th>Marca/Modelo</th><th>Custo</th><th>Preço venda</th><th>Estoque</th><th>Última entrada</th><th></th></tr></thead>
+        <thead><tr><th>Código</th><th>Produto</th><th>Categoria</th><th>Marca/Modelo</th><th>Custo</th>${state.user.cargo==='admin'?'<th>Preço venda</th>':''}<th>Estoque</th><th>Última entrada</th><th></th></tr></thead>
         <tbody id="estBody"></tbody>
       </table>
     </div>
@@ -3638,7 +3641,7 @@ async function renderEstoque(){
         <td style="text-transform:capitalize">${escapeHtml(p.categoria)}</td>
         <td>${escapeHtml(p.marca||'-')} ${escapeHtml(p.modelo||'')}</td>
         <td>${fmtMoney(p.custo)}</td>
-        <td>${fmtMoney(p.preco_venda)}</td>
+        ${state.user.cargo==='admin'?`<td>${fmtMoney(p.preco_venda)}</td>`:''}
         <td class="${p.estoque_atual<=p.estoque_minimo?'low-stock':''}">${p.estoque_atual} ${p.estoque_atual<=p.estoque_minimo?'&#9888;':''}</td>
         <td style="font-size:12px;">${ult ? (fmtMoney(ult.valor_pago)+(ult.fornecedor?(' &middot; '+escapeHtml(ult.fornecedor)):'')+'<div style="color:var(--muted);font-size:11px;">'+fmtDate(ult.created_at)+'</div>') : '<span style="color:var(--muted);">Sem registro</span>'}</td>
         <td style="text-align:right;white-space:nowrap;">
@@ -3647,7 +3650,7 @@ async function renderEstoque(){
           <button class="btn btn-ghost btn-sm" data-del="${p.id}" style="color:var(--critical)">Excluir</button>
         </td>
       </tr>`;
-    }).join('') : `<tr class="empty-row"><td colspan="9">Nenhum produto encontrado.</td></tr>`;
+    }).join('') : `<tr class="empty-row"><td colspan="${state.user.cargo==='admin'?9:8}">Nenhum produto encontrado.</td></tr>`;
     body.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click', ()=> openProdutoForm(produtos.find(p=>p.id===b.dataset.edit))));
     body.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click', async ()=>{
       if(!confirm('Remover este produto do estoque ativo?')) return;
@@ -4269,7 +4272,7 @@ function openProdutoForm(produto){
         <div class="field"><label>Código de barras interno</label><input id="pCodigoInterno" value="${escapeHtml(produto?.codigo_barras_interno||'')}" placeholder="Gerado pela loja (opcional)"></div>
       </div>
       <div class="field"><label>Custo (R$)</label><input id="pCusto" type="number" min="0" step="0.01" value="${produto?.custo||0}"></div>
-      ${precoCalcHtml(produto)}
+      
       <div class="row-flex">
         <div class="field"><label>Estoque atual</label><input id="pEstoque" type="number" min="0" value="${produto?.estoque_atual??0}"></div>
         <div class="field"><label>Estoque mínimo</label><input id="pEstoqueMin" type="number" min="0" value="${produto?.estoque_minimo??1}"></div>
@@ -4280,7 +4283,7 @@ function openProdutoForm(produto){
       <button class="btn btn-primary" id="pSalvarBtn">${isEdit?'Salvar alterações':'Cadastrar produto'}</button>
     </div>
   `);
-  wirePrecoCalc(isEdit);
+  
   document.getElementById('pSalvarBtn').addEventListener('click', async ()=>{
     const nome = document.getElementById('pNome').value.trim();
     if(!nome){ toast('Informe o nome do produto', 'err'); return; }
@@ -4296,7 +4299,7 @@ function openProdutoForm(produto){
       cor: document.getElementById('pCor').value.trim(), imei: document.getElementById('pImei').value.trim(),
       codigo_barras: document.getElementById('pCodigo').value.trim(),
       codigo_barras_interno: document.getElementById('pCodigoInterno').value.trim() || null,
-      custo: Number(document.getElementById('pCusto').value)||0, preco_venda: Number(document.getElementById('pPreco').value)||0,
+      custo: Number(document.getElementById('pCusto').value)||0, ...(isEdit ? {} : {preco_venda: 0}),
       estoque_atual: Number(document.getElementById('pEstoque').value)||0, estoque_minimo: Number(document.getElementById('pEstoqueMin').value)||0,
       ativo: true,
     };
@@ -5057,6 +5060,76 @@ function exportarRelatorioPDF(periodoLabel, vendasFiltradas){
 }
 
 /* ================= USUÁRIOS ================= */
+async function renderPrecificacao(){
+  var content=document.getElementById('content');
+  if(state.user.cargo!=='admin'){
+    content.innerHTML='<div class="empty-state"><div class="big">&#128274;</div>Apenas administradores podem formar preços de venda.</div>';
+    return;
+  }
+  var produtos=await sbSelect('produtos');
+  state.cache.produtos=produtos;
+  content.innerHTML='<div class="section-head"><div class="toolbar">'
+    +'<input id="prcSearch" placeholder="Buscar produto...">'
+    +'<select id="prcCategoria"><option value="">Todas categorias</option>'+CATEGORIAS.map(function(c){return '<option value="'+c.key+'">'+c.label+'</option>'}).join('')+'</select>'
+    +'<select id="prcFiltro"><option value="">Todos</option><option value="sem">Sem preço de venda</option><option value="com">Com preço de venda</option></select>'
+    +'</div></div>'
+    +'<div class="table-wrap"><table><thead><tr><th>Código</th><th>Produto</th><th>Categoria</th><th>Custo</th><th>Preço venda</th><th>Lucro</th><th></th></tr></thead><tbody id="prcBody"></tbody></table></div>';
+  function draw(){
+    var q=norm(document.getElementById('prcSearch').value.trim());
+    var cat=document.getElementById('prcCategoria').value;
+    var fil=document.getElementById('prcFiltro').value;
+    var list=(state.cache.produtos||[]).filter(function(p){return p.ativo}).sort(function(a,b){return (a.codigo||0)-(b.codigo||0)});
+    if(cat) list=list.filter(function(p){return p.categoria===cat});
+    if(fil==='sem') list=list.filter(function(p){return !(Number(p.preco_venda)>0)});
+    if(fil==='com') list=list.filter(function(p){return Number(p.preco_venda)>0});
+    if(q) list=list.filter(function(p){return [p.nome,p.marca,p.modelo,p.codigo_barras,p.codigo_barras_interno].filter(Boolean).some(function(f){return norm(f).includes(q)})});
+    var body=document.getElementById('prcBody');
+    if(!list.length){ body.innerHTML='<tr class="empty-row"><td colspan="7">Nenhum produto encontrado.</td></tr>'; return; }
+    body.innerHTML=list.map(function(p){
+      var custo=Number(p.custo)||0, preco=Number(p.preco_venda)||0;
+      var lucro=preco>0?(fmtMoney(preco-custo)+' ('+Math.round((preco-custo)/preco*100)+'%)'):'<span style="color:var(--muted)">sem preço</span>';
+      return '<tr><td style="color:var(--muted)">'+(p.codigo?String(p.codigo).padStart(2,'0'):'-')+'</td>'
+        +'<td><strong>'+escapeHtml(p.nome)+'</strong><div style="font-size:11px;color:var(--muted)">'+escapeHtml((p.marca||'')+' '+(p.modelo||''))+'</div></td>'
+        +'<td style="text-transform:capitalize">'+escapeHtml(p.categoria||'-')+'</td>'
+        +'<td>'+fmtMoney(custo)+'</td>'
+        +'<td><strong>'+(preco>0?fmtMoney(preco):'-')+'</strong></td>'
+        +'<td>'+lucro+'</td>'
+        +'<td><button class="btn btn-primary btn-sm" data-calc="'+p.id+'">'+(preco>0?'Recalcular':'Calcular')+'</button></td></tr>';
+    }).join('');
+    body.querySelectorAll('[data-calc]').forEach(function(b){
+      b.addEventListener('click', function(){
+        var p=(state.cache.produtos||[]).find(function(x){return x.id===b.dataset.calc});
+        if(p) openPrecificacaoForm(p, draw);
+      });
+    });
+  }
+  document.getElementById('prcSearch').addEventListener('input', draw);
+  document.getElementById('prcCategoria').addEventListener('change', draw);
+  document.getElementById('prcFiltro').addEventListener('change', draw);
+  draw();
+}
+
+function openPrecificacaoForm(p, onSaved){
+  openModal('<div class="modal-header"><h3>Preço de venda - '+escapeHtml(p.nome)+'</h3><button class="close-x" onclick="closeModal()">&times;</button></div>'
+    +'<div class="modal-body">'
+    +'<div class="field"><label>Custo (R$)</label><input id="pCusto" type="number" step="0.01" value="'+(Number(p.custo)||0)+'" readonly></div>'
+    +precoCalcHtml(p)
+    +'</div>'
+    +'<div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" id="prcSalvarBtn">Salvar preço</button></div>');
+  wirePrecoCalc(true);
+  document.getElementById('prcSalvarBtn').addEventListener('click', async function(){
+    var novo=Number(document.getElementById('pPreco').value)||0;
+    var btn=document.getElementById('prcSalvarBtn');
+    btn.disabled=true; btn.textContent='Salvando...';
+    var r=await sb.from('produtos').update({preco_venda:novo}).eq('id',p.id);
+    if(r.error){ toast('Erro ao salvar preço: '+r.error.message,'err'); btn.disabled=false; btn.textContent='Salvar preço'; return; }
+    p.preco_venda=novo;
+    toast('Preço salvo','ok');
+    closeModal();
+    if(onSaved) onSaved();
+  });
+}
+
 async function renderUsuarios(){
   if(state.user.cargo !== 'admin'){
     document.getElementById('content').innerHTML = `<div class="empty-state"><div class="big">&#128274;</div>Apenas administradores podem gerenciar usuários.</div>`;
