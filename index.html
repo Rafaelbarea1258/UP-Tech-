@@ -552,6 +552,13 @@ function wireCalculadoraPreco(prefix, targetInputId){
 }
 
 /* ---------------- Pesquisa de satisfação (avaliação do cliente) ---------------- */
+async function pedirAvaliacaoVenda(id){
+  const { data: vs } = await sb.from('vendas').select('cliente_id').eq('id', id).limit(1);
+  const cid = (vs && vs[0]) ? vs[0].cliente_id : null;
+  let cli = (state.cache.clientes || []).find(c => c.id === cid);
+  if(!cli && cid){ const { data: cs } = await sb.from('clientes').select('*').eq('id', cid).limit(1); cli = (cs || [])[0]; }
+  pedirAvaliacao({ tipo:'venda', id, nome: cli ? cli.nome : '', telefone: cli ? cli.telefone : '' });
+}
 function linkAvaliacaoUrl(tipo, id, nome){
   const url = new URL('avaliacao.html', window.location.href);
   if(tipo) url.searchParams.set('t', tipo);
@@ -2236,7 +2243,7 @@ async function renderPDV(){
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>#</th><th>Cliente</th><th>Data</th><th>Pagamento</th><th>Total</th><th>Status</th><th>Contrato</th></tr></thead>
+        <thead><tr><th>#</th><th>Cliente</th><th>Data</th><th>Pagamento</th><th>Total</th><th>Status</th><th>Contrato</th><th>Avaliação</th></tr></thead>
         <tbody id="pdvVendasBody"></tbody>
       </table>
     </div>
@@ -2260,8 +2267,9 @@ async function renderPDV(){
       <td>${fmtMoney(v.total)}</td>
       <td><span class="badge ${cancelada?'badge-critical':'badge-good'}"><span class="badge-dot"></span>${cancelada?'Cancelada':'Concluída'}</span></td>
       <td>${(!cancelada && temAparelho) ? `<button class="btn btn-ghost btn-sm" onclick="abrirContratoModal('${v.id}')">Contrato</button>` : '-'}</td>
+    <td>${cancelada ? '-' : `<button class="btn btn-ghost btn-sm" onclick="pedirAvaliacaoVenda('${v.id}')">Pedir avaliação</button>`}</td>
     </tr>`;
-  }).join('') : `<tr class="empty-row"><td colspan="7">Nenhuma venda registrada ainda.</td></tr>`;
+  }).join('') : `<tr class="empty-row"><td colspan="8">Nenhuma venda registrada ainda.</td></tr>`;
 
   function renderResults(list){
     const el = document.getElementById('pdvResults');
