@@ -4135,6 +4135,12 @@ function abrirExcluirCompraModal(e, produtos, entradas){
   });
 }
 
+async function salvarCotacaoFornecedor(d){
+  var r=await sb.from('cotacoes_fornecedor').insert({fornecedor_id:d.forn?d.forn.id:null,fornecedor_nome:d.forn?d.forn.nome:null,referencia:d.ref||null,observacao:d.obs||null,itens:d.itens}).select('id').single();
+  if(r.error) throw r.error;
+  return r.data.id;
+}
+
 function abrirCotacaoFornecedorModal(fornecedores, produtos){
   var sug=(produtos||[]).filter(function(p){return p.ativo!==false}).map(function(p){return '<option value="'+escapeHtml(p.nome)+'"></option>'}).join('');
   function linha(){
@@ -4153,7 +4159,7 @@ function abrirCotacaoFornecedorModal(fornecedores, produtos){
     +'<datalist id="cotSug">'+sug+'</datalist><div id="cotItens" style="margin-top:6px">'+linha()+'</div>'
     +'<button type="button" class="btn btn-secondary btn-sm" id="cotAdd">+ Adicionar item</button>'
     +'<div class="field" style="margin-top:12px"><label>Observação geral (opcional)</label><input id="cotObsGeral" placeholder="Ex: preciso hoje, retiro na loja"></div>'
-    +'<div class="hint">No PDF ficam colunas em branco para o fornecedor preencher valor e prazo. O WhatsApp abre com a mensagem pronta e a lista dos itens; para mandar o PDF, salve-o e anexe na conversa.</div>'
+    +'<div class="hint">O WhatsApp abre com "Olá, tudo bem?" e o link do pedido em PDF, sem preços, para o fornecedor abrir, baixar e responder com valor e prazo. O botão Baixar PDF abre o mesmo pedido para você salvar ou imprimir.</div>'
     +'</div>'
     +'<div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button class="btn btn-secondary" id="cotPdf">Baixar PDF</button><button class="btn btn-primary" id="cotWa">Enviar no WhatsApp</button></div>');
   var lista=document.getElementById('cotItens');
@@ -4170,24 +4176,35 @@ function abrirCotacaoFornecedorModal(fornecedores, produtos){
     var fid=document.getElementById('cotForn').value;
     return {itens:itens, forn:fornecedores.find(function(f){return f.id===fid})||null, ref:document.getElementById('cotRef').value.trim(), obs:document.getElementById('cotObsGeral').value.trim()};
   }
-  document.getElementById('cotWa').addEventListener('click', function(){
+  async function enviarCotacao(modo){
     var d=coletar();
     if(!d.itens.length){ toast('Inclua pelo menos um item','err'); return; }
+    var bA=document.getElementById('cotWa'), bB=document.getElementById('cotPdf');
+    bA.disabled=true; bB.disabled=true;
+    var id=null;
+    try{ id=await salvarCotacaoFornecedor(d); }catch(err){ console.error(err); }
+    bA.disabled=false; bB.disabled=false;
+    var link=id?(location.origin+'/cotacao.html?id='+id):'';
+    if(modo==='pdf'){
+      if(link){ window.open(link+'&print=1','_blank'); } else { exportarCotacaoPDF(d); }
+      return;
+    }
     var nl=String.fromCharCode(10);
-    var l=['Olá'+(d.forn?', '+d.forn.nome:'')+'! Tudo bem? Aqui é o Rafael da UP TECH.','Preciso de orçamento (valor e prazo) destes itens:',''];
-    d.itens.forEach(function(i,k){ l.push((k+1)+'. '+i.desc+' - '+i.qtd+' un.'+(i.obs?' ('+i.obs+')':'')); });
-    if(d.ref){ l.push('','Para: '+d.ref); }
-    if(d.obs){ l.push('',d.obs); }
+    var l=['Olá, tudo bem? Aqui é o Rafael da UP TECH.','Preciso de um orçamento (valor e prazo) do pedido abaixo.',''];
+    if(link){
+      l.push('Segue o pedido em PDF:',link);
+    } else {
+      d.itens.forEach(function(i,k){ l.push((k+1)+'. '+i.desc+' - '+i.qtd+' un.'+(i.obs?' ('+i.obs+')':'')); });
+      if(d.ref){ l.push('','Para: '+d.ref); }
+      if(d.obs){ l.push('',d.obs); }
+    }
     l.push('','Pode me passar o valor e a disponibilidade? Obrigado!');
     var tel=d.forn&&d.forn.telefone?String(d.forn.telefone).split('').filter(function(c){return c>='0'&&c<='9'}).join(''):'';
     if(tel&&tel.length<=11&&tel.slice(0,2)!=='55') tel='55'+tel;
     window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(l.join(nl)),'_blank');
-  });
-  document.getElementById('cotPdf').addEventListener('click', function(){
-    var d=coletar();
-    if(!d.itens.length){ toast('Inclua pelo menos um item','err'); return; }
-    exportarCotacaoPDF(d);
-  });
+  }
+  document.getElementById('cotWa').addEventListener('click', function(){ enviarCotacao('wa'); });
+  document.getElementById('cotPdf').addEventListener('click', function(){ enviarCotacao('pdf'); });
 }
 
 function exportarCotacaoPDF(d){
