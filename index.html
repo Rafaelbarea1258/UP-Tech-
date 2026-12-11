@@ -2131,8 +2131,8 @@ const produtosPorId = {};
     </div>
     ${estoqueBaixo.length ? `<div class="card" style="margin-top:16px;">
       <div class="section-head"><h2>Produtos com estoque baixo</h2></div>
-      <table><thead><tr><th>Produto</th><th>Categoria</th><th>Estoque atual</th><th>Mínimo</th></tr></thead><tbody>
-        ${estoqueBaixo.map(p=>`<tr><td>${escapeHtml(p.nome)}</td><td style="text-transform:capitalize">${escapeHtml(p.categoria)}</td><td class="low-stock">${p.estoque_atual}</td><td>${p.estoque_minimo}</td></tr>`).join('')}
+      <table><thead><tr><th>Produto</th><th>Marca</th><th>Modelo</th><th>Categoria</th><th>Estoque atual</th><th>Mínimo</th></tr></thead><tbody>
+        ${estoqueBaixo.map(p=>`<tr><td>${escapeHtml(p.nome)}</td><td>${escapeHtml(p.marca||'-')}</td><td>${escapeHtml(p.modelo||'-')}</td><td style="text-transform:capitalize">${escapeHtml(p.categoria)}</td><td class="low-stock">${p.estoque_atual}</td><td>${p.estoque_minimo}</td></tr>`).join('')}
       </tbody></table>
     </div>` : ''}
   `;
@@ -2280,7 +2280,7 @@ async function renderPDV(){
     el.innerHTML = list.slice(0,25).map(p=>`
       <div class="search-result-row">
         <div>
-          <div>${escapeHtml(p.nome)} ${p.modelo?('- '+escapeHtml(p.modelo)):''}</div>
+          <div>${escapeHtml(p.nome)} ${(p.marca||p.modelo)?('<span style="color:var(--muted);font-weight:400">· '+escapeHtml([p.marca,p.modelo].filter(Boolean).join(' · '))+'</span>'):''}</div>
           <div style="color:var(--muted);font-size:11.5px;">${fmtMoney(p.preco_venda)} &middot; estoque: ${p.estoque_atual}</div>
         </div>
         <button class="add-btn" data-add="${p.id}" ${p.estoque_atual<=0?'disabled style="color:var(--muted)"':''}>${p.estoque_atual<=0?'Sem estoque':'+ Adicionar'}</button>
@@ -2697,7 +2697,7 @@ function renderResults(list){
     el.innerHTML = list.slice(0,25).map(p=>`
       <div class="search-result-row">
         <div>
-          <div>${escapeHtml(p.nome)} ${p.modelo?('- '+escapeHtml(p.modelo)):''}</div>
+          <div>${escapeHtml(p.nome)} ${(p.marca||p.modelo)?('<span style="color:var(--muted);font-weight:400">· '+escapeHtml([p.marca,p.modelo].filter(Boolean).join(' · '))+'</span>'):''}</div>
           <div style="color:var(--muted);font-size:11.5px;">${fmtMoney(p.preco_venda)} &middot; estoque: ${p.estoque_atual}</div>
         </div>
         <button class="add-btn" data-add="${p.id}">+ Adicionar</button>
@@ -3620,7 +3620,7 @@ async function renderEstoque(){
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Código</th><th>Produto</th><th>Categoria</th><th>Marca/Modelo</th><th>Fornecedor</th><th>Custo</th>${state.user.cargo==='admin'?'<th>Preço venda</th>':''}<th>Estoque</th><th>Última entrada</th><th></th></tr></thead>
+        <thead><tr><th>Código</th><th>Produto</th><th>Categoria</th><th>Marca</th><th>Modelo</th><th>Fornecedor</th><th>Custo</th>${state.user.cargo==='admin'?'<th>Preço venda</th>':''}<th>Estoque</th><th>Última entrada</th><th></th></tr></thead>
         <tbody id="estBody"></tbody>
       </table>
     </div>
@@ -3639,7 +3639,8 @@ async function renderEstoque(){
         <td style="color:var(--muted);">${p.codigo?String(p.codigo).padStart(2,'0'):'-'}</td>
         <td><strong>${escapeHtml(p.nome)}</strong>${p.imei?`<div style="font-size:11px;color:var(--muted)">IMEI: ${escapeHtml(p.imei)}</div>`:''}</td>
         <td style="text-transform:capitalize">${escapeHtml(p.categoria)}</td>
-        <td>${escapeHtml(p.marca||'-')} ${escapeHtml(p.modelo||'')}</td>
+        <td>${escapeHtml(p.marca||'-')}</td>
+        <td>${escapeHtml(p.modelo||'-')}</td>
         <td>${escapeHtml(p.fornecedor||'-')}</td>
         <td>${fmtMoney(p.custo)}</td>
         ${state.user.cargo==='admin'?`<td>${fmtMoney(p.preco_venda)}</td>`:''}
@@ -3651,7 +3652,7 @@ async function renderEstoque(){
           <button class="btn btn-ghost btn-sm" data-del="${p.id}" style="color:var(--critical)">Excluir</button>
         </td>
       </tr>`;
-    }).join('') : `<tr class="empty-row"><td colspan="${state.user.cargo==='admin'?10:9}">Nenhum produto encontrado.</td></tr>`;
+    }).join('') : `<tr class="empty-row"><td colspan="${state.user.cargo==='admin'?11:10}">Nenhum produto encontrado.</td></tr>`;
     body.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click', ()=> openProdutoForm(produtos.find(p=>p.id===b.dataset.edit))));
     body.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click', async ()=>{
       if(!confirm('Remover este produto do estoque ativo?')) return;
@@ -5062,6 +5063,18 @@ function exportarRelatorioPDF(periodoLabel, vendasFiltradas){
 }
 
 /* ================= USUÁRIOS ================= */
+function openPrecoAvulso(){
+  openModal('<div class="modal-header"><h3>Calcular produto não cadastrado</h3><button class="close-x" onclick="closeModal()">&times;</button></div>'
+    +'<div class="modal-body">'
+    +'<div class="field"><label>Produto (opcional, só para você se lembrar)</label><input id="avNome" placeholder="Ex: Tela iPhone 11"></div>'
+    +'<div class="field"><label>Custo (R$)</label><input id="pCusto" type="number" min="0" step="0.01" value="0"></div>'
+    +precoCalcHtml(null)
+    +'<div style="font-size:12px;color:var(--muted);margin-top:6px">Este cálculo não salva nada. Para guardar o preço, cadastre o produto no Estoque e depois use "Calcular" nesta aba.</div>'
+    +'</div>'
+    +'<div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal()">Fechar</button></div>');
+  wirePrecoCalc(false);
+}
+
 async function renderPrecificacao(){
   var content=document.getElementById('content');
   if(state.user.cargo!=='admin'){
@@ -5074,8 +5087,8 @@ async function renderPrecificacao(){
     +'<input id="prcSearch" placeholder="Buscar produto...">'
     +'<select id="prcCategoria"><option value="">Todas categorias</option>'+CATEGORIAS.map(function(c){return '<option value="'+c.key+'">'+c.label+'</option>'}).join('')+'</select>'
     +'<select id="prcFiltro"><option value="">Todos</option><option value="sem">Sem preço de venda</option><option value="com">Com preço de venda</option></select>'
-    +'</div></div>'
-    +'<div class="table-wrap"><table><thead><tr><th>Código</th><th>Produto</th><th>Categoria</th><th>Custo</th><th>Preço venda</th><th>Lucro</th><th></th></tr></thead><tbody id="prcBody"></tbody></table></div>';
+    +'</div><button class="btn btn-primary btn-sm" id="prcAvulsoBtn">+ Calcular produto não cadastrado</button></div>'
+    +'<div class="table-wrap"><table><thead><tr><th>Código</th><th>Produto</th><th>Marca</th><th>Modelo</th><th>Categoria</th><th>Custo</th><th>Preço venda</th><th>Lucro</th><th></th></tr></thead><tbody id="prcBody"></tbody></table></div>';
   function draw(){
     var q=norm(document.getElementById('prcSearch').value.trim());
     var cat=document.getElementById('prcCategoria').value;
@@ -5086,12 +5099,12 @@ async function renderPrecificacao(){
     if(fil==='com') list=list.filter(function(p){return Number(p.preco_venda)>0});
     if(q) list=list.filter(function(p){return [p.nome,p.marca,p.modelo,p.codigo_barras,p.codigo_barras_interno].filter(Boolean).some(function(f){return norm(f).includes(q)})});
     var body=document.getElementById('prcBody');
-    if(!list.length){ body.innerHTML='<tr class="empty-row"><td colspan="7">Nenhum produto encontrado.</td></tr>'; return; }
+    if(!list.length){ body.innerHTML='<tr class="empty-row"><td colspan="8">Nenhum produto encontrado.</td></tr>'; return; }
     body.innerHTML=list.map(function(p){
       var custo=Number(p.custo)||0, preco=Number(p.preco_venda)||0;
       var lucro=preco>0?(fmtMoney(preco-custo)+' ('+Math.round((preco-custo)/preco*100)+'%)'):'<span style="color:var(--muted)">sem preço</span>';
       return '<tr><td style="color:var(--muted)">'+(p.codigo?String(p.codigo).padStart(2,'0'):'-')+'</td>'
-        +'<td><strong>'+escapeHtml(p.nome)+'</strong><div style="font-size:11px;color:var(--muted)">'+escapeHtml((p.marca||'')+' '+(p.modelo||''))+'</div></td>'
+        +'<td><strong>'+escapeHtml(p.nome)+'</strong></td><td>'+escapeHtml(p.marca||'-')+'</td><td>'+escapeHtml(p.modelo||'-')+'</td>'
         +'<td style="text-transform:capitalize">'+escapeHtml(p.categoria||'-')+'</td>'
         +'<td>'+fmtMoney(custo)+'</td>'
         +'<td><strong>'+(preco>0?fmtMoney(preco):'-')+'</strong></td>'
@@ -5105,6 +5118,7 @@ async function renderPrecificacao(){
       });
     });
   }
+  document.getElementById('prcAvulsoBtn').addEventListener('click', openPrecoAvulso);
   document.getElementById('prcSearch').addEventListener('input', draw);
   document.getElementById('prcCategoria').addEventListener('change', draw);
   document.getElementById('prcFiltro').addEventListener('change', draw);
