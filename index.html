@@ -4159,7 +4159,7 @@ function abrirCotacaoFornecedorModal(fornecedores, produtos){
     +'<datalist id="cotSug">'+sug+'</datalist><div id="cotItens" style="margin-top:6px">'+linha()+'</div>'
     +'<button type="button" class="btn btn-secondary btn-sm" id="cotAdd">+ Adicionar item</button>'
     +'<div class="field" style="margin-top:12px"><label>Observação geral (opcional)</label><input id="cotObsGeral" placeholder="Ex: preciso hoje, retiro na loja"></div>'
-    +'<div class="hint">O WhatsApp abre com "Olá, tudo bem?" e o link do pedido em PDF, sem preços, para o fornecedor abrir, baixar e responder com valor e prazo. O botão Baixar PDF abre o mesmo pedido para você salvar ou imprimir.</div>'
+    +'<div class="hint">O WhatsApp abre com a mensagem "Olá, tudo certo? Preciso do orçamento destes itens, obrigado." e o link do pedido em PDF, sem preços, para o fornecedor abrir, baixar e responder com valor e prazo. O botão Baixar PDF abre o mesmo pedido para você salvar ou imprimir.</div>'
     +'</div>'
     +'<div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button class="btn btn-secondary" id="cotPdf">Baixar PDF</button><button class="btn btn-primary" id="cotWa">Enviar no WhatsApp</button></div>');
   var lista=document.getElementById('cotItens');
@@ -4190,15 +4190,15 @@ function abrirCotacaoFornecedorModal(fornecedores, produtos){
       return;
     }
     var nl=String.fromCharCode(10);
-    var l=['Olá, tudo bem? Aqui é o Rafael da UP TECH.','Preciso de um orçamento (valor e prazo) do pedido abaixo.',''];
+    var l=['Olá, tudo certo? Preciso do orçamento destes itens, obrigado.'];
     if(link){
-      l.push('Segue o pedido em PDF:',link);
+      l.push(link);
     } else {
       d.itens.forEach(function(i,k){ l.push((k+1)+'. '+i.desc+' - '+i.qtd+' un.'+(i.obs?' ('+i.obs+')':'')); });
       if(d.ref){ l.push('','Para: '+d.ref); }
       if(d.obs){ l.push('',d.obs); }
     }
-    l.push('','Pode me passar o valor e a disponibilidade? Obrigado!');
+    
     var tel=d.forn&&d.forn.telefone?String(d.forn.telefone).split('').filter(function(c){return c>='0'&&c<='9'}).join(''):'';
     if(tel&&tel.length<=11&&tel.slice(0,2)!=='55') tel='55'+tel;
     window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(l.join(nl)),'_blank');
