@@ -326,6 +326,7 @@ tbody tr:hover{background:#f9fafb;}
         <div class="navitem" data-view="financeiro"><span class="ico">&#128176;</span> Financeiro</div>
         <div class="navitem" data-view="relatorios"><span class="ico">&#128202;</span> Relatórios</div>
         <div class="navitem" data-view="avaliacoes"><span class="ico">&#11088;</span> Avaliações</div>
+        <div class="navitem" data-view="mensagens"><span class="ico">&#128172;</span> Mensagens</div>
         <div class="navitem" data-view="usuarios"><span class="ico">&#9881;</span> Usuários</div>
       </div>
       <div class="sidebar-footer">
@@ -784,6 +785,7 @@ const VIEW_META = {
   financeiro: {title:'Financeiro', sub:'Caixa, contas a pagar e a receber'},
   relatorios: {title:'Relatórios', sub:'Desempenho da loja'},
   avaliacoes: {title:'Avaliações', sub:'Pesquisa de satisfação dos clientes'},
+  mensagens: {title:'Mensagens', sub:'Mensagem com imagem para os clientes pelo WhatsApp'},
   precificacao: {title:'Preços', sub:'Calcular o preço de venda dos produtos'},
   usuarios: {title:'Usuários', sub:'Equipe com acesso ao sistema'},
 };
@@ -1970,6 +1972,7 @@ async function navigate(view, force=false){
       case 'relatorios': await renderRelatorios(); break;
       case 'avaliacoes': await renderAvaliacoes(); break;
       case 'precificacao': await renderPrecificacao(); break;
+      case 'mensagens': await renderMensagens(); break;
       case 'usuarios': await renderUsuarios(); break;
     }
   }catch(err){
@@ -4680,6 +4683,141 @@ function openClienteForm(cliente, onSaved, compact){
     }catch(err){ console.error(err); toast('Erro: '+err.message, 'err'); }
     finally{ btn.disabled=false; btn.textContent = isEdit?'Salvar alterações':'Cadastrar cliente'; }
   });
+}
+
+/* ---------------- MENSAGENS (WhatsApp para os clientes, com imagem) ---------------- */
+const MSG_IMG_PADRAO = 'natal-uptech.jpg';
+const MSG_TEXTO_PADRAO = `Olá, {nome}! Feliz Natal! 🎄
+Obrigado por confiar na UP TECH neste ano. Que o amor de Jesus encha a sua casa de paz, saúde e alegria, e que 2027 chegue cheio de bênçãos para você e sua família.
+Um abraço do Rafael e equipe! 💙
+https://uptech-solucoes.netlify.app`;
+const MSG_KEY = 'uptech_msg_';
+function msgLer(k, padrao){ try{ const v = localStorage.getItem(MSG_KEY+k); return v===null ? padrao : JSON.parse(v); }catch(e){ return padrao; } }
+function msgGravar(k, v){ try{ localStorage.setItem(MSG_KEY+k, JSON.stringify(v)); return true; }catch(e){ return false; } }
+function msgFone(tel){
+  let d = (tel||'').replace(/\D/g,'').replace(/^0+/,'');
+  if(d.length >= 12 && d.startsWith('55')) d = d.slice(2);
+  // DDD + 8 dígitos, ou DDD + 9 + 8 dígitos. Número sem DDD fica de fora para não ir à pessoa errada.
+  if(d.length === 10 || (d.length === 11 && d[2] === '9')) return '55'+d;
+  return '';
+}
+function msgPng(src){
+  return new Promise((res, rej)=>{
+    const im = new Image();
+    im.onload = ()=>{
+      const k = Math.min(1, 1920/Math.max(im.width, im.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(im.width*k); c.height = Math.round(im.height*k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      c.toBlob(b=> b ? res({png:b, jpg:c.toDataURL('image/jpeg', 0.88)}) : rej(new Error('imagem')), 'image/png');
+    };
+    im.onerror = ()=>rej(new Error('Não foi possível abrir a imagem'));
+    im.src = src;
+  });
+}
+async function renderMensagens(){
+  const [clientes, vendas, os] = await Promise.all([sbSelect('clientes'), sbSelect('vendas'), sbSelect('ordens_servico')]);
+  const atendidos = new Set();
+  vendas.forEach(v=>{ if(v.cliente_id && v.status!=='cancelada' && v.status!=='cancelado') atendidos.add(v.cliente_id); });
+  os.forEach(o=>{ if(o.cliente_id && o.status!=='cancelado') atendidos.add(o.cliente_id); });
+  let publico = 'atendidos', png = null;
+  const fora = new Set(msgLer('fora', []));
+
+  document.getElementById('content').innerHTML = `
+    <div class="help-note">Clique em <b>Enviar para o próximo</b>: o WhatsApp abre no cliente certo com o texto pronto e a imagem já copiada. Cole a imagem com <b>Ctrl+V</b> e envie.</div>
+    <div class="grid-2" style="display:grid;gap:16px;align-items:start;">
+      <div class="card" style="min-width:0;">
+        <div class="field"><label for="msgTexto">Mensagem ({nome} vira o primeiro nome do cliente)</label><textarea id="msgTexto" rows="9" style="box-sizing:border-box;"></textarea></div>
+        <div class="field"><label for="msgArq">Imagem</label><input type="file" id="msgArq" accept="image/*" style="box-sizing:border-box;">
+          <img id="msgImg" alt="Imagem que será enviada" style="display:none;max-width:180px;max-height:300px;border-radius:10px;margin-top:10px;">
+          <div class="hint" id="msgAviso"></div></div>
+        <div class="toolbar" style="flex-wrap:wrap;">
+          <button class="btn btn-secondary btn-sm" id="msgCopiar">Copiar imagem</button>
+          <button class="btn btn-secondary btn-sm" id="msgBaixar">Baixar imagem</button>
+          <button class="btn btn-ghost btn-sm" id="msgSemImg">Enviar sem imagem</button>
+        </div>
+      </div>
+      <div class="card" style="min-width:0;">
+        <div class="field"><label for="msgPublico">Para quem</label><select id="msgPublico"><option value="atendidos">Clientes já atendidos (compra ou OS)</option><option value="todos">Todos os clientes cadastrados</option></select></div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+          <button class="btn btn-primary" id="msgProximo" style="background:#25d366;border-color:#25d366;">Enviar para o próximo</button>
+          <strong id="msgProg"></strong>
+          <button class="btn btn-ghost btn-sm" id="msgZerar">Recomeçar lista</button>
+        </div>
+        <div class="table-wrap" style="max-height:420px;overflow:auto;"><table><thead><tr><th>Enviar</th><th>Cliente</th><th>Situação</th><th></th></tr></thead><tbody id="msgLista"></tbody></table></div>
+      </div>
+    </div>`;
+  const $ = id => document.getElementById(id);
+  const aviso = t => { if($('msgAviso')) $('msgAviso').textContent = t; };
+  $('msgTexto').value = msgLer('texto', MSG_TEXTO_PADRAO);
+  $('msgTexto').addEventListener('change', ()=> msgGravar('texto', $('msgTexto').value));
+
+  function lista(){
+    const vistos = new Set(), out = [];
+    clientes.filter(c=> publico==='todos' || atendidos.has(c.id)).forEach(c=>{
+      const fone = msgFone(c.telefone);
+      if(fone && vistos.has(fone)) return;
+      if(fone) vistos.add(fone);
+      out.push({c, fone});
+    });
+    return out.sort((a,b)=> (a.c.nome||'').localeCompare(b.c.nome||'','pt-BR'));
+  }
+  function draw(){
+    const env = msgLer('enviados', []), l = lista();
+    const alvo = l.filter(x=> x.fone && !fora.has(x.c.id));
+    $('msgProg').textContent = alvo.filter(x=>env.includes(x.fone)).length + ' de ' + alvo.length + ' abertos';
+    $('msgLista').innerHTML = l.length ? l.map(({c,fone})=>`<tr>
+      <td><input type="checkbox" aria-label="Enviar para ${escapeHtml(c.nome)}" data-msgsel="${c.id}" ${fone && !fora.has(c.id)?'checked':''} ${fone?'':'disabled'}></td>
+      <td><strong>${escapeHtml(c.nome)}</strong><br><span style="font-size:12px;color:var(--muted);">${escapeHtml(c.telefone||'sem telefone')}</span></td>
+      <td>${!fone ? '<span class="badge badge-critical">Corrigir telefone (com DDD)</span>' : fora.has(c.id) ? '<span class="badge badge-muted">Não enviar</span>' : env.includes(fone) ? '<span class="badge badge-good">Aberto no WhatsApp</span>' : '<span class="badge badge-blue">Pendente</span>'}</td>
+      <td style="text-align:right;">${fone && !fora.has(c.id) ? `<button class="btn btn-ghost btn-sm" data-msgenv="${c.id}">${env.includes(fone)?'Abrir de novo':'Enviar'}</button>` : ''}</td>
+    </tr>`).join('') : '<tr class="empty-row"><td colspan="4">Nenhum cliente nesta lista.</td></tr>';
+    $('msgLista').querySelectorAll('[data-msgsel]').forEach(b=>b.addEventListener('change', ()=>{ b.checked ? fora.delete(b.dataset.msgsel) : fora.add(b.dataset.msgsel); msgGravar('fora', [...fora]); draw(); }));
+    $('msgLista').querySelectorAll('[data-msgenv]').forEach(b=>b.addEventListener('click', ()=> enviar(l.find(x=>x.c.id===b.dataset.msgenv))));
+  }
+  async function usarImagem(src, guardar){
+    try{
+      const r = await msgPng(src);
+      if(!$('msgImg')) return;
+      png = r.png; $('msgImg').src = r.jpg; $('msgImg').style.display = 'block'; aviso('');
+      if(guardar && !msgGravar('imagem', r.jpg)) aviso('Imagem pronta, mas grande demais para ficar guardada: escolha de novo na próxima vez.');
+    }catch(err){ aviso(err.message+'. Escolha outra imagem.'); }
+  }
+  async function copiar(){
+    if(!png) return false;
+    try{ await navigator.clipboard.write([new ClipboardItem({'image/png': png})]); aviso('Imagem copiada. No WhatsApp, cole com Ctrl+V.'); return true; }
+    catch(e){ aviso('Este aparelho não deixou copiar a imagem. Use "Baixar imagem" e anexe pelo clipe do WhatsApp.'); return false; }
+  }
+  async function enviar(x){
+    if(!x) return;
+    msgGravar('texto', $('msgTexto').value);
+    const nome = (x.c.nome||'').trim().split(/\s+/)[0].toLowerCase().replace(/^./, l=>l.toUpperCase());
+    const texto = $('msgTexto').value.trim().replaceAll('{nome}', nome);
+    await copiar();
+    const w = window.open('https://wa.me/'+x.fone+'?text='+encodeURIComponent(texto), '_blank');
+    if(!w){ toast('O navegador bloqueou a janela. Libere os pop-ups deste site.', 'err'); return; }
+    const env = msgLer('enviados', []);
+    if(!env.includes(x.fone)) env.push(x.fone);
+    msgGravar('enviados', env); draw();
+  }
+  $('msgPublico').addEventListener('change', ()=>{ publico = $('msgPublico').value; draw(); });
+  $('msgArq').addEventListener('change', ()=>{
+    const f = $('msgArq').files[0]; if(!f) return;
+    const rd = new FileReader(); rd.onload = ()=> usarImagem(rd.result, true); rd.readAsDataURL(f);
+  });
+  $('msgCopiar').addEventListener('click', async ()=>{ if(!png) toast('Escolha uma imagem primeiro','err'); else await copiar(); });
+  $('msgBaixar').addEventListener('click', ()=>{ if(!png) toast('Escolha uma imagem primeiro','err'); else baixarArquivoBlob(png, 'mensagem-uptech.png'); });
+  $('msgSemImg').addEventListener('click', ()=>{ png = null; $('msgArq').value=''; $('msgImg').style.display='none'; msgGravar('imagem', ''); aviso('Sem imagem: vai só o texto.'); });
+  $('msgProximo').addEventListener('click', ()=>{
+    const env = msgLer('enviados', []);
+    const prox = lista().find(x=> x.fone && !fora.has(x.c.id) && !env.includes(x.fone));
+    if(!prox){ toast('Todos desta lista já foram abertos no WhatsApp.', 'ok'); return; }
+    enviar(prox);
+  });
+  $('msgZerar').addEventListener('click', ()=>{ if(!confirm('Zerar a lista e recomeçar? Use ao mandar uma mensagem nova.')) return; msgGravar('enviados', []); draw(); });
+  draw();
+  const guardada = msgLer('imagem', null);
+  if(guardada !== '') usarImagem(guardada || MSG_IMG_PADRAO, false);
 }
 
 /* ---------------- FORNECEDORES ---------------- */
