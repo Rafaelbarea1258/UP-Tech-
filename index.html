@@ -2511,7 +2511,7 @@ async function enviarOrcamentoWhatsApp(orcId){
     if(tel.length>=10 && tel.length<=11) tel='55'+tel;
     const temTel=tel.length>=12;
     if(!temTel) toast('Cliente sem telefone cadastrado: escolha o contato no WhatsApp.','ok');
-    window.open('https://wa.me/'+(temTel?tel:'')+'?text='+encodeURIComponent(texto),'_blank');
+    atWhats(temTel?tel:'', texto);
   }catch(err){ console.error(err); toast('Erro ao abrir o WhatsApp: '+err.message,'err'); }
 }
 
@@ -4932,6 +4932,12 @@ function atAbrir(url){
   if(!w){ toast('O navegador bloqueou a janela do WhatsApp. Libere os pop-ups deste site e tente de novo.', 'err'); return false; }
   try{ w.focus(); }catch(e){}
   return true;
+}
+function atWhats(fone, texto){
+  // Abre a conversa (ou a escolha de contato, se não houver telefone) na janela do WhatsApp ao lado do sistema.
+  const t = encodeURIComponent(texto||'');
+  if(atCelular()) return atAbrir(fone ? 'https://wa.me/'+fone+'?text='+t : 'https://wa.me/?text='+t);
+  return atAbrir(fone ? 'https://web.whatsapp.com/send?phone='+fone+'&text='+t : 'https://web.whatsapp.com/send?text='+t);
 }
 async function renderAtendimento(){
   const [clientes, os] = await Promise.all([sbSelect('clientes'), sbSelect('ordens_servico')]);
