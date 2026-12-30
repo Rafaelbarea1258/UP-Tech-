@@ -2211,7 +2211,7 @@ async function renderPDV(){
   document.getElementById('content').innerHTML = `
     <div class="grid grid-2" style="align-items:start;">
       <div class="card">
-        <div class="section-head"><h2>Buscar produto</h2></div>
+        <div class="section-head"><h2>Buscar produto</h2><button class="btn btn-ghost btn-sm" type="button" id="pdvServicoBtn">+ Serviço</button></div>
         <input id="pdvSearch" placeholder="Nome, marca, modelo ou código de barras..." style="width:100%;padding:10px 12px;border:1px solid var(--gridline);border-radius:8px;font-size:14px;">
         <div class="search-results" id="pdvResults"></div>
       </div>
@@ -2252,7 +2252,7 @@ async function renderPDV(){
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>#</th><th>Cliente</th><th>Data</th><th>Pagamento</th><th>Total</th><th>Status</th><th>Contrato</th><th>Avaliação</th></tr></thead>
+        <thead><tr><th>#</th><th>Cliente</th><th>Data</th><th>Pagamento</th><th>Total</th><th>Status</th><th>Contrato</th><th>Avaliação</th><th></th></tr></thead>
         <tbody id="pdvVendasBody"></tbody>
       </table>
     </div>
@@ -2277,6 +2277,7 @@ async function renderPDV(){
       <td><span class="badge ${cancelada?'badge-critical':'badge-good'}"><span class="badge-dot"></span>${cancelada?'Cancelada':'Concluída'}</span></td>
       <td>${(!cancelada && temAparelho) ? `<button class="btn btn-ghost btn-sm" onclick="abrirContratoModal('${v.id}')">Contrato</button>` : '-'}</td>
     <td>${cancelada ? '-' : `<button class="btn btn-ghost btn-sm" onclick="pedirAvaliacaoVenda('${v.id}')">Pedir avaliação</button>`}</td>
+    <td style="text-align:right">${state.user.cargo==='admin' ? `<button class="btn btn-ghost btn-sm" style="color:var(--critical)" onclick="abrirExcluirVendaModal('${v.id}')">Excluir</button>` : ''}</td>
     </tr>`;
   }).join('') : `<tr class="empty-row"><td colspan="8">Nenhuma venda registrada ainda.</td></tr>`;
 
@@ -2410,6 +2411,7 @@ async function renderPDV(){
     document.getElementById('pdvTotal').textContent = fmtMoney(total);
   }
   document.getElementById('pdvDesconto').addEventListener('input', updateTotal);
+  document.getElementById('pdvServicoBtn').addEventListener('click', ()=> abrirServicoModal(it=>{ it.estoque_max=9999; state.pdvCart.push(it); renderCart(); }));
   renderCart();
 
   document.getElementById('pdvFinalizar').addEventListener('click', async ()=>{
@@ -2437,7 +2439,7 @@ async function renderPDV(){
       const { error: itensErr } = await sb.from('itens_venda').insert(itens);
       if(itensErr) throw itensErr;
 
-      for(const i of state.pdvCart){
+      for(const i of state.pdvCart){ if(!i.produto_id) continue;
         const p = state.cache.produtos.find(x=>x.id===i.produto_id);
         const novoEstoque = Math.max(0, (p?.estoque_atual||0) - i.quantidade);
         await sb.from('produtos').update({estoque_atual: novoEstoque}).eq('id', i.produto_id);
@@ -2458,6 +2460,96 @@ async function renderPDV(){
     }finally{
       btn.disabled = false; btn.textContent = 'Finalizar venda';
     }
+  });
+}
+
+function abrirServicoModal(onAdd){
+  const sug=['Instalação de impressora','Instalação de rede','Instalação de roteador / Wi-Fi','Formatação de computador','Manutenção preventiva','Visita técnica','Remoção de vírus','Backup de dados','Instalação de programas','Configuração de e-mail'];
+  openModal(`
+    <div class="modal-header"><h3>Adicionar serviço</h3><button class="close-x" onclick="closeModal()">&times;</button></div>
+    <div class="modal-body">
+      <div class="field"><label>Descrição do serviço</label><input id="svcNome" list="svcSugestoes" placeholder="Ex.: Instalação de impressora" autocomplete="off"></div>
+      <datalist id="svcSugestoes">${sug.map(x=>'<option value="'+x+'">').join('')}</datalist>
+      <div class="row-flex">
+        <div class="field"><label>Valor (R$)</label><input id="svcValor" type="number" min="0" step="0.01" placeholder="0,00" style="font-weight:700"></div>
+        <div class="field"><label>Quantidade</label><input id="svcQtd" type="number" min="1" value="1"></div>
+      </div>
+      <div class="hint">Serviço é digitado na hora e não mexe no estoque.</div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-primary" id="svcAddBtn">Adicionar</button>
+    </div>`);
+  document.getElementById('svcAddBtn').addEventListener('click', ()=>{
+    const nome=document.getElementById('svcNome').value.trim();
+    const valor=Number(document.getElementById('svcValor').value)||0;
+    const qtd=Math.max(1, parseInt(document.getElementById('svcQtd').value,10)||1);
+    if(!nome){ toast('Informe a descrição do serviço','err'); return; }
+    if(valor<=0){ toast('Informe o valor do serviço','err'); return; }
+    closeModal();
+    onAdd({produto_id:null, nome:nome, preco_unitario:valor, quantidade:qtd, servico:true});
+    toast('Serviço adicionado!','ok');
+  });
+  setTimeout(()=>{ const el=document.getElementById('svcNome'); if(el) el.focus(); },50);
+}
+
+async function enviarOrcamentoWhatsApp(orcId){
+  try{
+    const { data } = await sb.from('orcamentos').select('*').eq('id', orcId).limit(1);
+    const o=(data||[])[0];
+    if(!o){ toast('Orçamento não encontrado','err'); return; }
+    const { data: itens } = await sb.from('orcamento_itens').select('*').eq('orcamento_id', orcId);
+    let cliente=(state.cache.clientes||[]).find(c=>c.id===o.cliente_id);
+    if(!cliente && o.cliente_id){ const r=await sb.from('clientes').select('*').eq('id',o.cliente_id).limit(1); cliente=(r.data||[])[0]; }
+    const venc=new Date(o.created_at); venc.setDate(venc.getDate()+(o.validade_dias||30));
+    const primeiro=((cliente&&cliente.nome)||'').trim().split(/\s+/)[0];
+    const linhas=(itens||[]).map(i=>'• '+i.quantidade+'x '+i.produto_nome+' — '+fmtMoney(i.subtotal)).join('\n');
+    const texto='Olá'+(primeiro?', '+primeiro:'')+'! Segue o seu orçamento da UpTECH (nº '+o.numero+'):\n\n'+linhas+'\n\n'
+      +(Number(o.desconto)>0?'Desconto: '+fmtMoney(o.desconto)+'\n':'')
+      +'*Total: '+fmtMoney(o.total)+'*\nVálido até '+fmtDate(localDateStr(venc))+'.\n\nVeja o orçamento completo: '+linkOrcamentoUrl('orc', orcId);
+    let tel=((cliente&&cliente.telefone)||'').replace(/\D/g,'');
+    if(tel.length>=10 && tel.length<=11) tel='55'+tel;
+    const temTel=tel.length>=12;
+    if(!temTel) toast('Cliente sem telefone cadastrado: escolha o contato no WhatsApp.','ok');
+    window.open('https://wa.me/'+(temTel?tel:'')+'?text='+encodeURIComponent(texto),'_blank');
+  }catch(err){ console.error(err); toast('Erro ao abrir o WhatsApp: '+err.message,'err'); }
+}
+
+function abrirExcluirVendaModal(vendaId){
+  if(!state.user || state.user.cargo!=='admin'){ toast('Somente o administrador pode excluir vendas.','err'); return; }
+  const v=(state.cache.vendas||[]).find(x=>x.id===vendaId);
+  if(!v){ toast('Venda não encontrada.','err'); return; }
+  const cli=(state.cache.clientes||[]).find(c=>c.id===v.cliente_id);
+  const veioOrc=/Convertida do orçamento #\d+/.test(v.observacoes||'');
+  openModal(`
+    <div class="modal-header"><h3>Excluir venda #${v.numero}</h3><button class="close-x" onclick="closeModal()">&times;</button></div>
+    <div class="modal-body">
+      <p style="margin:0 0 10px">Excluir a venda <b>#${v.numero}</b> de <b>${escapeHtml((cli&&cli.nome)||'Não identificado')}</b> no valor de <b>${fmtMoney(v.total)}</b>?</p>
+      <div class="hint">Os produtos vendidos voltam para o estoque e o lançamento dessa venda sai do Financeiro${veioOrc?'. O orçamento de origem volta a ficar aberto':''}. Esta ação não pode ser desfeita.</div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-danger" id="vendaExcluirBtn">Excluir venda</button>
+    </div>`);
+  document.getElementById('vendaExcluirBtn').addEventListener('click', async ()=>{
+    const btn=document.getElementById('vendaExcluirBtn'); btn.disabled=true; btn.textContent='Excluindo...';
+    try{
+      const { data: itens, error: e1 } = await sb.from('itens_venda').select('*').eq('venda_id', vendaId);
+      if(e1) throw e1;
+      const r1=await sb.from('financeiro_lancamentos').delete().eq('venda_id', vendaId); if(r1.error) throw r1.error;
+      const r2=await sb.from('vendas').delete().eq('id', vendaId); if(r2.error) throw r2.error;
+      if(v.status!=='cancelada'){
+        for(const it of (itens||[])){
+          if(!it.produto_id) continue;
+          const pr=await sb.from('produtos').select('estoque_atual').eq('id', it.produto_id).limit(1);
+          const p=(pr.data||[])[0];
+          if(p) await sb.from('produtos').update({estoque_atual:(Number(p.estoque_atual)||0)+Number(it.quantidade)}).eq('id', it.produto_id);
+        }
+      }
+      const m=/Convertida do orçamento #(\d+)/.exec(v.observacoes||'');
+      if(m) await sb.from('orcamentos').update({status:'aberto'}).eq('numero', Number(m[1]));
+      closeModal(); toast('Venda #'+v.numero+' excluída.','ok'); navigate('pdv');
+    }catch(err){ console.error(err); toast('Erro ao excluir venda: '+err.message,'err'); btn.disabled=false; btn.textContent='Excluir venda'; }
   });
 }
 
@@ -2633,7 +2725,7 @@ async function renderOrcamentos(){
         <div class="hint">Cliente não cadastrado? <a href="#" id="orcNovoCliente" style="color:var(--brand);font-weight:600;">Cadastrar rapidamente</a></div>
       </div>
 
-      <div class="section-head"><h2>Buscar produto</h2><button class="btn btn-ghost btn-sm" type="button" id="orcItemAvulsoBtn">+ Item avulso / calcular preço</button></div>
+      <div class="section-head"><h2>Buscar produto</h2><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" type="button" id="orcServicoBtn">+ Serviço</button><button class="btn btn-ghost btn-sm" type="button" id="orcItemAvulsoBtn">+ Item avulso / calcular preço</button></div></div>
       <input id="orcSearch" placeholder="Nome, marca, modelo ou código de barras..." style="width:100%;padding:10px 12px;border:1px solid var(--gridline);border-radius:8px;font-size:14px;">
       <div class="search-results" id="orcResults" style="max-height:220px;"></div>
 
@@ -2676,6 +2768,7 @@ async function renderOrcamentos(){
       <td>${fmtMoney(o.total)}</td>
       <td><span class="badge ${st.badge}"><span class="badge-dot"></span>${st.label}</span></td>
       <td style="text-align:right;white-space:nowrap;">
+      <button class="btn btn-ghost btn-sm" style="color:#128c7e" onclick="enviarOrcamentoWhatsApp('${o.id}')">WhatsApp</button>
       <button class="btn btn-ghost btn-sm" data-orc="${o.id}">Ver</button>
       <button class="btn btn-ghost btn-sm" data-orc-edit="${o.id}">Editar</button>
       <button class="btn btn-ghost btn-sm" data-orc-del="${o.id}" style="color:var(--critical)">Excluir</button>
@@ -2891,6 +2984,7 @@ function renderResults(list){
   });
 
   document.getElementById('orcItemAvulsoBtn').addEventListener('click', ()=> abrirCalcPrecoOrcItem(null));
+  document.getElementById('orcServicoBtn').addEventListener('click', ()=> abrirServicoModal(it=>{ state.orcCart.push({produto_id:null, nome:it.nome, preco_unitario:it.preco_unitario, quantidade:it.quantidade}); renderCart(); }));
 
   function abrirCalcPrecoOrcItem(idx){
     const editing = (idx !== null && idx !== undefined);
@@ -3074,6 +3168,7 @@ async function openOrcamentoDetail(orcId){
       ${o.status!=='aguardando_peca' ? `<button class="btn btn-secondary" data-orc-status="aguardando_peca">Aguardando peça</button>` : ''}
       <button class="btn btn-danger" id="orcRecusarBtn">Marcar recusado</button><button class="btn btn-secondary" id="orcAprovarBtn">Marcar aprovado</button>` : ''}
       <button class="btn btn-secondary" id="orcCopiarBtn">Copiar resumo</button>
+      <button class="btn btn-secondary" style="color:#128c7e" onclick="enviarOrcamentoWhatsApp('${orcId}')">Enviar por WhatsApp</button>
       <button class="btn btn-secondary" id="orcLinkBtn">Copiar link para o cliente</button>
       <button class="btn btn-secondary" id="orcExportarBtn">Exportar / Imprimir</button>
       ${ORC_EDITAVEL_CONVERSIVEL.includes(o.status) ? `<button class="btn btn-secondary" id="orcEditarBtn">Editar orçamento</button>` : ''}
