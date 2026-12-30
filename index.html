@@ -320,6 +320,7 @@ tbody tr:hover{background:#f9fafb;}
         <div class="navitem" data-view="compras"><span class="ico">&#128722;</span> Compras</div>
         <div class="navitem" data-view="fornecedores"><span class="ico">&#127970;</span> Fornecedores</div>
         <div class="navitem" data-view="clientes"><span class="ico">&#128100;</span> Clientes</div>
+        <div class="navitem" data-view="atendimento"><span class="ico">&#128172;</span> Atendimento WhatsApp</div>
       </div>
       <div class="navgroup">
         <div class="label">Gestão</div>
@@ -786,6 +787,7 @@ const VIEW_META = {
   relatorios: {title:'Relatórios', sub:'Desempenho da loja'},
   avaliacoes: {title:'Avaliações', sub:'Pesquisa de satisfação dos clientes'},
   mensagens: {title:'Mensagens', sub:'Mensagem com imagem para os clientes pelo WhatsApp'},
+  atendimento: {title:'Atendimento WhatsApp', sub:'Responda os clientes com o WhatsApp aberto ao lado do sistema'},
   precificacao: {title:'Preços', sub:'Calcular o preço de venda dos produtos'},
   usuarios: {title:'Usuários', sub:'Equipe com acesso ao sistema'},
 };
@@ -1973,6 +1975,7 @@ async function navigate(view, force=false){
       case 'avaliacoes': await renderAvaliacoes(); break;
       case 'precificacao': await renderPrecificacao(); break;
       case 'mensagens': await renderMensagens(); break;
+      case 'atendimento': await renderAtendimento(); break;
       case 'usuarios': await renderUsuarios(); break;
     }
   }catch(err){
@@ -4818,6 +4821,81 @@ async function renderMensagens(){
   draw();
   const guardada = msgLer('imagem', null);
   if(guardada !== '') usarImagem(guardada || MSG_IMG_PADRAO, false);
+}
+
+/* ---------------- ATENDIMENTO WHATSAPP (WhatsApp Web numa janela ao lado do sistema) ---------------- */
+const AT_JANELA = 'uptech_whatsapp';
+const AT_RAPIDAS = ['Seu aparelho está pronto para retirada.','Segue o orçamento do serviço.','Podemos confirmar o horário?','Obrigado pela preferência!'];
+function atCelular(){ return window.matchMedia('(max-width: 820px)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent); }
+function atAbrir(url){
+  // No celular o WhatsApp abre no aplicativo. No computador abre o WhatsApp Web numa janela encaixada à direita.
+  if(atCelular()){ const w = window.open(url, '_blank'); if(!w) location.href = url; return true; }
+  const sx = screen.availLeft||0, sy = screen.availTop||0;
+  const lw = Math.max(480, Math.min(640, Math.round(screen.availWidth*0.36)));
+  const feats = `popup=yes,width=${lw},height=${screen.availHeight},left=${sx+screen.availWidth-lw},top=${sy}`;
+  const w = window.open(url, AT_JANELA, feats);
+  if(!w){ toast('O navegador bloqueou a janela do WhatsApp. Libere os pop-ups deste site e tente de novo.', 'err'); return false; }
+  try{ w.focus(); }catch(e){}
+  return true;
+}
+async function renderAtendimento(){
+  const [clientes, os] = await Promise.all([sbSelect('clientes'), sbSelect('ordens_servico')]);
+  const ultOs = {};
+  os.forEach(o=>{ if(!o.cliente_id) return; const p = ultOs[o.cliente_id]; if(!p || new Date(o.created_at) > new Date(p.created_at)) ultOs[o.cliente_id] = o; });
+  const textoPadrao = 'Olá, {nome}! Aqui é da UP TECH. ';
+  const celular = atCelular();
+  document.getElementById('content').innerHTML = `
+    <div class="help-note">${celular
+      ? 'No celular, o botão <b>Conversar</b> abre a conversa do cliente direto no aplicativo do WhatsApp, com a mensagem pronta.'
+      : '<b>Como usar:</b> clique em <b>Abrir WhatsApp ao lado</b> e, na primeira vez, leia o QR Code com o celular da loja (no celular: WhatsApp &gt; Dispositivos conectados &gt; Conectar dispositivo). A janela fica do lado direito da tela e continua conectada. Deixe o sistema à esquerda (tecla Windows + seta para a esquerda). Depois é só clicar em <b>Conversar</b> no cliente.'}</div>
+    <div class="toolbar" style="flex-wrap:wrap;margin-bottom:16px;">
+      ${celular ? '' : '<button class="btn btn-primary" id="atAbrir" style="background:#25d366;border-color:#25d366;">&#128172; Abrir WhatsApp ao lado</button>'}
+      <input id="atBusca" placeholder="Buscar cliente por nome ou telefone..." style="flex:1;min-width:220px;">
+    </div>
+    <div class="grid-2" style="display:grid;gap:16px;align-items:start;">
+      <div class="card" style="min-width:0;">
+        <div class="table-wrap" style="max-height:560px;overflow:auto;"><table><thead><tr><th>Cliente</th><th>Última OS</th><th></th></tr></thead><tbody id="atLista"></tbody></table></div>
+      </div>
+      <div class="card" style="min-width:0;">
+        <div class="field"><label for="atTexto">Mensagem pronta ({nome} vira o primeiro nome do cliente)</label><textarea id="atTexto" rows="5" style="box-sizing:border-box;"></textarea></div>
+        <div class="hint" style="margin-bottom:8px;">Atalhos:</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;" id="atRapidas">${AT_RAPIDAS.map((t,i)=>`<button class="btn btn-secondary btn-sm" data-atr="${i}">${escapeHtml(t)}</button>`).join('')}</div>
+        <div class="hint" style="margin-top:12px;">A mensagem vai só escrita na conversa. Você revisa e aperta enviar no WhatsApp.</div>
+      </div>
+    </div>`;
+  const $ = id => document.getElementById(id);
+  $('atTexto').value = msgLer('at_texto', textoPadrao);
+  $('atTexto').addEventListener('change', ()=> msgGravar('at_texto', $('atTexto').value));
+  $('atRapidas').querySelectorAll('[data-atr]').forEach(b=>b.addEventListener('click', ()=>{ $('atTexto').value = textoPadrao + AT_RAPIDAS[b.dataset.atr]; msgGravar('at_texto', $('atTexto').value); }));
+  if($('atAbrir')) $('atAbrir').addEventListener('click', ()=> atAbrir('https://web.whatsapp.com/'));
+  function conversar(c){
+    const fone = msgFone(c.telefone);
+    if(!fone){ toast('Telefone deste cliente sem DDD ou incompleto. Corrija no cadastro.', 'err'); return; }
+    const nome = (c.nome||'').trim().split(/\s+/)[0].toLowerCase().replace(/^./, l=>l.toUpperCase());
+    const texto = $('atTexto').value.trim().replaceAll('{nome}', nome);
+    msgGravar('at_texto', $('atTexto').value);
+    const url = celular ? 'https://wa.me/'+fone+'?text='+encodeURIComponent(texto)
+                        : 'https://web.whatsapp.com/send?phone='+fone+'&text='+encodeURIComponent(texto);
+    atAbrir(url);
+  }
+  function draw(){
+    const q = norm($('atBusca').value), qd = $('atBusca').value.replace(/\D/g,'');
+    const l = clientes.filter(c=> !q || norm(c.nome).includes(q) || (qd && (c.telefone||'').replace(/\D/g,'').includes(qd)))
+      .sort((a,b)=>{ const oa = ultOs[a.id], ob = ultOs[b.id];
+        if(oa && ob) return new Date(ob.created_at) - new Date(oa.created_at);
+        if(oa || ob) return oa ? -1 : 1;
+        return (a.nome||'').localeCompare(b.nome||'','pt-BR'); });
+    $('atLista').innerHTML = l.length ? l.slice(0,300).map(c=>{
+      const o = ultOs[c.id], fone = msgFone(c.telefone), st = o ? osStatusInfo(o.status) : null;
+      return `<tr>
+        <td><strong>${escapeHtml(c.nome)}</strong><br><span style="font-size:12px;color:var(--muted);">${escapeHtml(c.telefone||'sem telefone')}</span></td>
+        <td>${o ? `<span class="badge ${st.badge}">${escapeHtml(st.label)}</span><br><span style="font-size:12px;color:var(--muted);">OS #${escapeHtml(o.numero)} · ${escapeHtml([o.marca,o.modelo].filter(Boolean).join(' ')||o.tipo_aparelho||'')}</span>` : '<span style="font-size:12px;color:var(--muted);">-</span>'}</td>
+        <td style="text-align:right;">${fone ? `<button class="btn btn-primary btn-sm" data-atc="${c.id}" style="background:#25d366;border-color:#25d366;">Conversar</button>` : '<span class="badge badge-critical">Corrigir telefone</span>'}</td>
+      </tr>`; }).join('') : '<tr class="empty-row"><td colspan="3">Nenhum cliente encontrado.</td></tr>';
+    $('atLista').querySelectorAll('[data-atc]').forEach(b=>b.addEventListener('click', ()=> conversar(clientes.find(c=>c.id===b.dataset.atc))));
+  }
+  $('atBusca').addEventListener('input', draw);
+  draw();
 }
 
 /* ---------------- FORNECEDORES ---------------- */
